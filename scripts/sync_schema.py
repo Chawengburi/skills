@@ -34,7 +34,8 @@ def documented(skill_dir):
     for p in glob.glob(os.path.join(skill_dir, 'catalog', '*.md')):
         if os.path.basename(p) == 'index.md': continue
         first = open(p, encoding='utf-8').readline()
-        out.add(first[2:].split()[0] if first.startswith('# ') else os.path.basename(p))
+        if not first.startswith('# ') or not first[2:].strip(): raise d1.Fail(f'{p}: first line must be "# <table name>"', 2)
+        out.add(first[2:].split()[0])
     return out
 
 

@@ -111,7 +111,7 @@ def resolve_database(cred, alias):
 def connect(alias):
     """(token, account_id, database id) for an alias, from the token env var / credentials file; raises Fail(3) when not set up"""
     token, _ = token_source()
-    if not token: raise Fail('no credentials - run `python3 d1_query.py status` for instructions', 3)
+    if not token: raise Fail('NO CREDENTIALS - run `python3 d1_query.py status` for instructions', 3)
     account_id, db = resolve_database(load(), alias)
     return token, account_id, db['id']
 
