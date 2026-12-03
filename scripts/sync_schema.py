@@ -46,7 +46,8 @@ def d1_read(args):
         if not os.path.isfile(args.sqlite): raise d1.Fail(f'no such SQLite file: {args.sqlite}', 2)
         with contextlib.closing(sqlite3.connect(f'file:{args.sqlite}?mode=ro', uri=True)) as c: return [c.execute(q).fetchall() for q in (COLUMNS, FKS, DDL)]
     conn = d1.connect(args.alias)
-    return [[tuple(r.values()) for r in d1.run_sql(*conn, q)] for q in (COLUMNS, FKS, DDL)]
+    names = [('tbl', 'kind', 'col', 'type', 'nn', 'pk'), ('tbl', 'id', 'ref', 'src', 'dst'), ('type', 'name', 'tbl_name', 'sql')]
+    return [[tuple(r[k] for k in keys) for r in d1.run_sql(*conn, q)] for q, keys in zip((COLUMNS, FKS, DDL), names)]
 
 
 def d1_tables(args):
@@ -88,7 +89,7 @@ def generated(live, docs):
             'joins': [r.replace('`', '') for r in page.get('relationships', []) if not r.rstrip().endswith('[foreign key]')],
             'primary_key': pk(live[t]),
             'columns': [{'name': c, 'type': col['raw_type'], 'nullable': col['null'] == 'yes', 'primary_key': bool(col['pk']),
-                         # fail closed: only a blank PII cell means not personal data; a column with no page row counts as PII
+                         # fail closed: only a blank PII cell means not personal data (even "no" or TODO counts); a column with no page row counts as PII
                          'pii': (cells[c]['pii'].strip('* ') or None) if c in cells else 'TODO',
                          'description': cells.get(c, {}).get('description', '')} for c, col in live[t]['cols'].items()],
             'foreign_keys': sorted(fks, key=lambda f: (f['references'], f['columns']))}
@@ -274,8 +275,9 @@ def cmd_update(args):
         add_index_lines(os.path.join(cat, 'index.md'), entries)
         changed += [f'index line for catalog/{f}' for f in unindexed]
     docs = documented(args.skill_dir)  # again: the pages written above feed the generated files
-    for name in stale_generated(args, live, docs):
-        write(os.path.join(args.skill_dir, name), generated(live, docs)[name]); changed.append(f'regenerated {name}')
+    for name, text in generated(live, docs).items():
+        p = os.path.join(args.skill_dir, name)
+        if not os.path.exists(p) or read(p) != text: write(p, text); changed.append(f'regenerated {name}')
     _, dead = index_problems(args.skill_dir)
     person = ([f'delete page for {t} (gone from D1)' for t in d['gone']] + [f'delete row {t}.{c} (gone from D1)' for t, c in d['removed']]
               + [f'remove index line for {f} (no such page)' for f in dead] + [f'fill TODOs in {x}' for x in todos(args.skill_dir)])
