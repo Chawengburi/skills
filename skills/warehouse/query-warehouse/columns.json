@@ -1,0 +1,2909 @@
+{
+ "schema_hash": "67d74952879b754a",
+ "conventions": {
+  "money": "integer satang (1/100 THB)",
+  "dates": "ISO text YYYY-MM-DD",
+  "timestamps": "UTC ISO text",
+  "ids": "text"
+ },
+ "tables": {
+  "ht_gold_property": {
+   "kind": "table",
+   "description": "The hotel site the data belongs to. Currently a single row ('th07'). Every other table carries property_id as the first part of its key.",
+   "usage": "Rarely queried directly.",
+   "joins": [],
+   "primary_key": [
+    "property_id"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "site",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Host name of the HotelTime site, e.g. 'th07.hoteltime.com'."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "ht_gold_revenue_centre": {
+   "kind": "table",
+   "description": "Revenue centres (e.g. room charge, food) as named in the manager's reports.",
+   "usage": "name is the latest label seen for that centre id.",
+   "joins": [],
+   "primary_key": [
+    "property_id",
+    "revenue_centre_id"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "revenue_centre_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "HotelTime revenue centre id (text)."
+    },
+    {
+     "name": "code",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Centre code, e.g. '001'."
+    },
+    {
+     "name": "name",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Centre name, e.g. 'Room Charge'."
+    },
+    {
+     "name": "first_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the earliest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the latest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Internal id of the source file the values came from (lineage only)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_daily_revenue": {
+   "kind": "table",
+   "description": "Revenue per business day, revenue centre and item, from the manager's item report. Amounts exclude VAT; VAT is a separate column. Satang (1/100 THB).",
+   "usage": "SUM(total_excl_vat_satang) / 100.0 for THB. For each day the latest file covering that day wins, so a day's numbers can change slightly between builds until the day is final. Checked every build against the manager summary (ht_gold_oracle_result, oracle A1).",
+   "joins": [
+    "ht_gold_revenue_centre ON (property_id, revenue_centre_id)"
+   ],
+   "primary_key": [
+    "property_id",
+    "data_date",
+    "revenue_centre_id",
+    "item"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "data_date",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Business date of the revenue (YYYY-MM-DD)."
+    },
+    {
+     "name": "revenue_centre_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Revenue centre (ht_gold_revenue_centre)."
+    },
+    {
+     "name": "item",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Item description as printed in the report (the source column is spelled 'decription')."
+    },
+    {
+     "name": "quantity",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Quantity sold."
+    },
+    {
+     "name": "total_excl_vat_satang",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Revenue excluding VAT in satang (divide by 100 for THB)."
+    },
+    {
+     "name": "vat_satang",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "VAT in satang."
+    },
+    {
+     "name": "currency",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Currency code as reported, e.g. 'THB'."
+    },
+    {
+     "name": "source_rows",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "How many report rows were summed into this row."
+    },
+    {
+     "name": "first_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the earliest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the latest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Internal id of the source file the values came from (lineage only)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id",
+      "revenue_centre_id"
+     ],
+     "references": "ht_gold_revenue_centre",
+     "referenced_columns": [
+      "property_id",
+      "revenue_centre_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_lookup": {
+   "kind": "table",
+   "description": "Code list for coded columns on reservation and stay, in one table split by kind. kind values: reservation_status, segment, reservation_source, agent, client_type, price_list, pms_user.",
+   "usage": "name equals code until a fuller name is available from some report, so do not expect friendly names yet.",
+   "joins": [],
+   "primary_key": [
+    "property_id",
+    "kind",
+    "code"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Which code list this row belongs to: reservation_status, segment, reservation_source, agent, client_type, price_list or pms_user."
+    },
+    {
+     "name": "code",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "The code as stored on reservation / stay rows."
+    },
+    {
+     "name": "name",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Display name. Equal to code until a fuller name is known."
+    },
+    {
+     "name": "first_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the earliest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the latest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Internal id of the source file the values came from (lineage only)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_room_type": {
+   "kind": "table",
+   "description": "Room type codes (e.g. as used in booked_room_type_code) with their full names.",
+   "usage": "full_name can be NULL when only the code was ever seen.",
+   "joins": [],
+   "primary_key": [
+    "property_id",
+    "code"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "code",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Room type code, e.g. as used in stay.booked_room_type_code."
+    },
+    {
+     "name": "full_name",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Full room type name, when known."
+    },
+    {
+     "name": "first_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the earliest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the latest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Internal id of the source file the values came from (lineage only)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_reservation": {
+   "kind": "table",
+   "description": "One row per reservation (booking) ever seen in the reservation reports, including cancelled ones. Header-level facts only: status, owner, channel, who created it. Dates, rooms, nights and prices live on the stays (ht_gold_stay).",
+   "usage": "Cancelled reservations have status_code = 'Cancelled' plus cancelled_at / cancellation_reason. A cancelled reservation that later reappears in a newer report is treated as reinstated (status back to normal, reinstated_seen_at set).",
+   "joins": [
+    "ht_gold_stay ON (property_id, reservation_number) - the stays of this reservation",
+    "ht_gold_lookup ON (property_id, kind, code) - names for status_code / segment_code / source_code / agent_code / client_type_code (kind = reservation_status / segment / reservation_source / agent / client_type)",
+    "ht_gold_reservation_guest ON (property_id, reservation_number) - registered guests"
+   ],
+   "primary_key": [
+    "property_id",
+    "reservation_number"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "reservation_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "HotelTime reservation number as text (e.g. '603171344'). Join key to ht_gold_reservation / ht_gold_stay."
+    },
+    {
+     "name": "status_code",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Reservation status: 'Confirmed', 'Check-in', 'Check-out' or 'Cancelled' (names via ht_gold_lookup kind 'reservation_status')."
+    },
+    {
+     "name": "reserved_date",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Reservation date from the reservation-search report."
+    },
+    {
+     "name": "created_date",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Creation date from the rate-code report."
+    },
+    {
+     "name": "owner_name",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "name",
+     "description": "Name of the person / company that owns the reservation (not necessarily a guest who stays)."
+    },
+    {
+     "name": "owner_name_lossy",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "1 if owner_name contains '?' (the source lost characters, usually non-Latin names), else 0."
+    },
+    {
+     "name": "channel_manager_id",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Booking id from the channel manager / OTA, when the booking came through one. Unique per property."
+    },
+    {
+     "name": "origin_reservation_id",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Original reservation id when this reservation was created from another one."
+    },
+    {
+     "name": "created_by",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "HotelTime user (or integration) that created the reservation."
+    },
+    {
+     "name": "segment_code",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Market segment code (see ht_gold_lookup kind 'segment')."
+    },
+    {
+     "name": "source_code",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Reservation source code (see ht_gold_lookup kind 'reservation_source')."
+    },
+    {
+     "name": "agent_code",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Travel agent / OTA code (see ht_gold_lookup kind 'agent'). DIRECT = direct booking (source prints *** NO-AGENT (DIRECT) ***); NULL = the report did not give an agent."
+    },
+    {
+     "name": "client_type_code",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Client type code (see ht_gold_lookup kind 'client_type')."
+    },
+    {
+     "name": "first_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the earliest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the latest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Internal id of the latest source file the values came from (lineage only)."
+    },
+    {
+     "name": "cancelled_at",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "When the reservation was cancelled (latest cancellation), from the cancelled-reservations report. Still set after a reinstatement."
+    },
+    {
+     "name": "cancellation_reason",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Reason text of the cancellation."
+    },
+    {
+     "name": "reinstated_seen_at",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Set when a report newer than the cancellation lists the reservation again, i.e. it was reinstated. Only the time the report was taken is known, not the real reinstatement time."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_stay": {
+   "kind": "table",
+   "description": "One row per stay (a room for a date range) inside a reservation. A reservation has one or more stays. This is the table to use for arrival / departure dates, nights, room, rate and amounts.",
+   "usage": "Amounts are satang (1/100 THB). stay_no is derived by this pipeline (ordered by arrival, departure, booked room type) and can shift if an earlier stay of the same reservation first appears in a later report - use (reservation_number, room, arrival, departure) when you need a stable identifier.",
+   "joins": [
+    "ht_gold_reservation ON (property_id, reservation_number)",
+    "ht_gold_reservation_guest ON (property_id, reservation_number, room) - registered guests of this stay (room = reservation_guest.room)",
+    "ht_gold_occupancy_snapshot ON (property_id, reservation_number, room = room_number)",
+    "ht_gold_room_type ON (property_id, code = booked_room_type_code or assigned_room_type_code)"
+   ],
+   "primary_key": [
+    "property_id",
+    "reservation_number",
+    "stay_no"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "reservation_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "HotelTime reservation number as text (e.g. '603171344'). Join key to ht_gold_reservation / ht_gold_stay."
+    },
+    {
+     "name": "stay_no",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "1-based sequence of the stay within its reservation, derived by this pipeline (see table usage notes)."
+    },
+    {
+     "name": "hoteltime_stay_id",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "HotelTime's own stay id. Always NULL for now (the reports do not show it)."
+    },
+    {
+     "name": "room",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Room number of the stay (NULL if not yet assigned)."
+    },
+    {
+     "name": "booked_room_type_code",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Room type booked (see ht_gold_room_type)."
+    },
+    {
+     "name": "assigned_room_type_code",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Room type actually assigned."
+    },
+    {
+     "name": "arrival",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Arrival date (YYYY-MM-DD)."
+    },
+    {
+     "name": "departure",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Departure date (YYYY-MM-DD)."
+    },
+    {
+     "name": "nights",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Number of nights."
+    },
+    {
+     "name": "price_list_code",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Price list / rate plan code (see ht_gold_lookup kind 'price_list')."
+    },
+    {
+     "name": "persons",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Number of persons from the rate-code report."
+    },
+    {
+     "name": "booked_guest_count",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Number of guests stated on the booking."
+    },
+    {
+     "name": "booked_guest_names",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": "name",
+     "description": "JSON array of guest names written on the booking (before check-in). Free text, may be incomplete. Personal data."
+    },
+    {
+     "name": "booked_guest_names_lossy",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "1 if any booked name contains '?' (source lost characters), else 0."
+    },
+    {
+     "name": "average_room_rate_satang",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Average room rate per night in satang."
+    },
+    {
+     "name": "total_for_accommodation_satang",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Accommodation total in satang as reported (the source does not state its VAT treatment; compare with total_incl_vat_satang)."
+    },
+    {
+     "name": "total_incl_vat_satang",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Total including VAT in satang."
+    },
+    {
+     "name": "unpaid_satang",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Unpaid balance in satang as of the source file."
+    },
+    {
+     "name": "currency",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Currency code as reported, e.g. 'THB'."
+    },
+    {
+     "name": "seen_in",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Which source report(s) provided this stay: 'search', 'ratecode' or 'search,ratecode'. 'search,ratecode' rows are the most complete."
+    },
+    {
+     "name": "first_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the earliest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the latest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Internal id of the latest source file the values came from (lineage only)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id",
+      "reservation_number"
+     ],
+     "references": "ht_gold_reservation",
+     "referenced_columns": [
+      "property_id",
+      "reservation_number"
+     ]
+    }
+   ]
+  },
+  "ht_gold_account": {
+   "kind": "table",
+   "description": "Billing accounts (hotel account, guest account, post master) with an optional link to a reservation. Currently sparse: it is filled from the open-accounts report, which has been exported only recently.",
+   "usage": "link_source = 'observed' means the report showed the account next to the reservation; 'inferred' means it was guessed from nearest reservation number (a rule validated only for hotel accounts - treat inferred guest-account links as unreliable). Accounts seen only in postings have kind 'unknown' and no link. first_seen_at / last_seen_at are snapshot times, not account open / close dates.",
+   "joins": [
+    "ht_gold_reservation ON (property_id, reservation_number)"
+   ],
+   "primary_key": [
+    "property_id",
+    "account_id"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "account_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "HotelTime account id: 9 digits for hotel / guest accounts, 'PM' + digits for post masters."
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "'hotel', 'guest', 'post_master' or 'unknown' (seen only in postings; no link)."
+    },
+    {
+     "name": "reservation_number",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Linked reservation; NULL when unlinked, for post masters, and for conflicting links."
+    },
+    {
+     "name": "link_source",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "'observed' or 'inferred' (see table usage notes); NULL when there is no link."
+    },
+    {
+     "name": "customer_name",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "name",
+     "description": "Customer name on the account. Personal data."
+    },
+    {
+     "name": "currency",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Currency code as reported, e.g. 'THB'."
+    },
+    {
+     "name": "first_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the earliest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the latest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Internal id of the latest source file the values came from (lineage only)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_account_link_conflict": {
+   "kind": "table",
+   "description": "Data-quality table: accounts that were seen next to more than one reservation across snapshots. Their link in ht_gold_account is left empty.",
+   "usage": "Not needed for analysis.",
+   "joins": [],
+   "primary_key": [
+    "property_id",
+    "account_id",
+    "reservation_number"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "account_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Account with contradictory reservation links."
+    },
+    {
+     "name": "reservation_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "One of the reservations the account was seen next to."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "ht_gold_account_kind_conflict": {
+   "kind": "table",
+   "description": "Data-quality table: accounts whose kind (hotel / guest) differed between snapshots. ht_gold_account uses the latest snapshot's kind.",
+   "usage": "Not needed for analysis.",
+   "joins": [],
+   "primary_key": [
+    "property_id",
+    "account_id",
+    "kind"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "account_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Account whose kind changed between snapshots."
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "One of the kinds reported for the account."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "ht_gold_invoice": {
+   "kind": "table",
+   "description": "Tax invoices: deposit invoices (DEP...), closed-account invoices (CLHA...) and correction invoices (CORR...), one row per invoice number, linked to a reservation or post master when a report shows it. Money in satang. Contains personal / tax data.",
+   "usage": "Currently EMPTY: it is built from the VAT-output report, which is not exported yet. Not every invoice has a link (an invoice paid in full without deposit does not appear in the linking reports) - that is normal.",
+   "joins": [
+    "ht_gold_reservation ON (property_id, reservation_number)",
+    "ht_gold_invoice_link ON (property_id, invoice_number)"
+   ],
+   "primary_key": [
+    "property_id",
+    "invoice_number"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "invoice_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Invoice number: DEP... (deposit), CLHA... (closed account) or CORR... (correction)."
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "'deposit', 'closed_account' or 'correction' (from the number prefix)."
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "'issued' or 'cancelled' (latest file wins)."
+    },
+    {
+     "name": "issue_date",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Issue date (YYYY-MM-DD)."
+    },
+    {
+     "name": "tax_effective_date",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Tax date (YYYY-MM-DD)."
+    },
+    {
+     "name": "customer_name",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "name",
+     "description": "Customer name. Personal data."
+    },
+    {
+     "name": "tax_id",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "tax id",
+     "description": "Customer tax id. Personal data."
+    },
+    {
+     "name": "identity_document_no",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "identity document",
+     "description": "Customer identity document number. Personal data."
+    },
+    {
+     "name": "currency",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Currency code as reported, e.g. 'THB'."
+    },
+    {
+     "name": "vat_base_satang",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "VAT base amount in satang."
+    },
+    {
+     "name": "vat_satang",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "VAT amount in satang."
+    },
+    {
+     "name": "total_satang",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Invoice total in satang."
+    },
+    {
+     "name": "reservation_number",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Reservation the invoice belongs to, when a report shows it (never together with post_master_id)."
+    },
+    {
+     "name": "post_master_id",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Post master the invoice belongs to, when a report shows it."
+    },
+    {
+     "name": "link_evidence",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Which report(s) established the link: 'deposit_journal', 'unpaid_invoices' or 'both'; NULL when unlinked."
+    },
+    {
+     "name": "first_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the earliest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the latest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Internal id of the latest source file the values came from (lineage only)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_invoice_link": {
+   "kind": "table",
+   "description": "Relations between invoices as printed in the report's linked-documents column (a deposit invoice and its closing invoice; a correction and the invoice it corrects).",
+   "usage": "Direction is as reported; the reverse pair is not added automatically. Currently empty (see ht_gold_invoice).",
+   "joins": [],
+   "primary_key": [
+    "property_id",
+    "invoice_number",
+    "linked_invoice_number"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "invoice_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "The invoice that lists the other document."
+    },
+    {
+     "name": "linked_invoice_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "The related document number, as printed."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_invoice_link_conflict": {
+   "kind": "table",
+   "description": "Data-quality table: invoices whose link to a reservation / post master was contradictory between reports. Their link in ht_gold_invoice is left empty.",
+   "usage": "Not needed for analysis. Currently empty.",
+   "joins": [],
+   "primary_key": [
+    "property_id",
+    "invoice_number",
+    "source",
+    "target"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "invoice_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Invoice with contradictory links."
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Report that gave the link: 'deposit_journal' or 'unpaid_invoices'."
+    },
+    {
+     "name": "target",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "The link target that report gave (reservation and / or post master)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_room": {
+   "kind": "table",
+   "description": "One row per physical room ever seen in the housekeeping or out-of-order reports, with its current type and group (taken from the latest snapshot that states them).",
+   "usage": "A room that exists but never appeared in these reports will be missing.",
+   "joins": [],
+   "primary_key": [
+    "property_id",
+    "room_number"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "room_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Room number as text (may contain letters, may have a leading zero)."
+    },
+    {
+     "name": "room_type",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Room type code from the latest snapshot that states it."
+    },
+    {
+     "name": "room_group",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Room group from the latest housekeeping snapshot that states it (NULL for rooms only seen in out-of-order reports)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_room_closure": {
+   "kind": "table",
+   "description": "Periods when a room was closed (out of order etc.), one row per room, period and closure type.",
+   "usage": "Rows are kept even when a newer snapshot no longer lists the closure - absence from a snapshot is not treated as deletion.",
+   "joins": [],
+   "primary_key": [
+    "property_id",
+    "room_number",
+    "closed_from",
+    "closed_to",
+    "closure_type"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "room_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Room number as text (may contain letters, may have a leading zero)."
+    },
+    {
+     "name": "closed_from",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "First day of the closure (YYYY-MM-DD)."
+    },
+    {
+     "name": "closed_to",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Last day of the closure (YYYY-MM-DD)."
+    },
+    {
+     "name": "closure_type",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Closure type as reported, e.g. 'OOO' (out of order)."
+    },
+    {
+     "name": "notes",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Free-text note on the closure."
+    },
+    {
+     "name": "first_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the earliest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the latest source file in which this entity was seen. Not a business date."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_room_status_snapshot": {
+   "kind": "table",
+   "description": "Housekeeping status of every room at each snapshot time (a few snapshots per day). Use it for 'how many rooms were dirty / clean at time X'.",
+   "usage": "Always filter to one taken_at (typically the latest: WHERE taken_at = (SELECT max(taken_at) FROM ht_gold_room_status_snapshot)). A room missing from a later snapshot does not mean it was removed - older rows stay.",
+   "joins": [
+    "ht_gold_room ON (property_id, room_number)"
+   ],
+   "primary_key": [
+    "property_id",
+    "taken_at",
+    "room_number"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "taken_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Snapshot time (UTC ISO, the source file's as_of)."
+    },
+    {
+     "name": "room_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Room number as text (may contain letters, may have a leading zero)."
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Housekeeping status in lower case: mainly 'clean', 'dirty', 'inspected', 'ooo'."
+    },
+    {
+     "name": "operation",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Housekeeping operation for the room as reported (e.g. cleaning type)."
+    },
+    {
+     "name": "linen",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Linen indicator as reported (integer)."
+    },
+    {
+     "name": "seen_in",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Which housekeeping report(s) contained the row: 'housekeeping' and / or 'housekeeping_all_in_one'."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_room_status_conflict": {
+   "kind": "table",
+   "description": "Data-quality table: (snapshot, room) pairs where the two housekeeping reports disagreed on status. The snapshot table keeps the housekeeping report's value.",
+   "usage": "Normally empty or tiny. Not needed for analysis.",
+   "joins": [],
+   "primary_key": [
+    "property_id",
+    "taken_at",
+    "room_number",
+    "status"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "taken_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Snapshot time (UTC ISO, the source file's as_of)."
+    },
+    {
+     "name": "room_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Room number as text (may contain letters, may have a leading zero)."
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "A status value reported by the losing report."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "ht_gold_occupancy_snapshot": {
+   "kind": "table",
+   "description": "Who is arriving, in house, or departing, per snapshot. Merges five operational reports (arrivals, in-house guests, departures, reservations by arrival date, rooms status overview) into one row per (snapshot time, reservation, room). seen_in lists which reports contained the row.",
+   "usage": "To answer 'who arrives today' take the latest snapshot that has an arrivals row: WHERE seen_in LIKE '%arrivals%' AND taken_at = (SELECT max(taken_at) FROM ht_gold_occupancy_snapshot WHERE seen_in LIKE '%arrivals%'). Same idea for 'in_house_guests' and 'departures'. Different reports have different taken_at values, so do not mix them in one equality filter. Arrival / departure dates are not in this table - join ht_gold_stay.",
+   "joins": [
+    "ht_gold_stay ON (property_id, reservation_number, room_number = room)",
+    "ht_gold_reservation ON (property_id, reservation_number)"
+   ],
+   "primary_key": [
+    "property_id",
+    "taken_at",
+    "reservation_number",
+    "room_slot"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "taken_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Snapshot time (UTC ISO, the source file's as_of)."
+    },
+    {
+     "name": "reservation_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "HotelTime reservation number as text (e.g. '603171344'). Join key to ht_gold_reservation / ht_gold_stay."
+    },
+    {
+     "name": "room_number",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Room the row refers to; NULL if no room assigned yet."
+    },
+    {
+     "name": "seen_in",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Comma-separated reports that contained this row: arrivals, in_house_guests, departures, reservations_by_arrival_date, rooms_status_overview."
+    },
+    {
+     "name": "eta",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Expected arrival time as printed (e.g. '14:00'), from arrivals (else reservations-by-arrival-date). Mostly empty."
+    },
+    {
+     "name": "etd",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Expected departure time as printed, from the departures report. Often empty."
+    },
+    {
+     "name": "due_balance_satang",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Balance due in satang as of the snapshot (departures report, else arrivals). No currency in the source; assume THB."
+    },
+    {
+     "name": "reservation_owner",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "name",
+     "description": "Reservation owner's name as printed by the report. Personal data."
+    },
+    {
+     "name": "guest_names",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": "name",
+     "description": "JSON array of names of the people staying, from the best available report. Personal data. The arrivals report often gives only a first name."
+    },
+    {
+     "name": "guest_names_source",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Report the names came from: in_house_guests, departures, rooms_status_overview or arrivals (in that order of preference)."
+    },
+    {
+     "name": "guest_names_lossy",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "1 if a name or the owner contains '?' (source lost characters), else 0."
+    },
+    {
+     "name": "room_slot",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Technical: room_number or '' - lets rows without a room be part of the primary key. Ignore for analysis."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_occupancy_room_conflict": {
+   "kind": "table",
+   "description": "Data-quality table: reservations that are listed with more than one room in the same snapshot (can be legitimate multi-room bookings).",
+   "usage": "Not needed for analysis.",
+   "joins": [],
+   "primary_key": [
+    "property_id",
+    "taken_at",
+    "reservation_number",
+    "room_number"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "taken_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Snapshot time (UTC ISO, the source file's as_of)."
+    },
+    {
+     "name": "reservation_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "HotelTime reservation number as text (e.g. '603171344'). Join key to ht_gold_reservation / ht_gold_stay."
+    },
+    {
+     "name": "room_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "One of the rooms the reservation is listed with in that snapshot."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "ht_gold_build": {
+   "kind": "table",
+   "description": "Exactly one row describing the last Gold build: when, from how many source files, how fresh the data is, and whether the self-check passed.",
+   "usage": "Check this first: SELECT * FROM ht_gold_build. oracle_status: 'pass' = revenue checks matched; 'no-data' = could not be compared (not a failure); 'fail' is normally not published (the previous good data stays); 'pending' only exists during a build.",
+   "joins": [],
+   "primary_key": [
+    "id"
+   ],
+   "columns": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Always 1 (single-row table)."
+    },
+    {
+     "name": "built_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "When Gold was built (UTC ISO)."
+    },
+    {
+     "name": "silver_files",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Number of source files Gold was built from."
+    },
+    {
+     "name": "silver_latest_as_of",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Time of the newest source file included = how fresh the data is."
+    },
+    {
+     "name": "oracle_status",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Self-check outcome: 'pass', 'no-data' (could not compare, not a failure), 'fail' or 'pending'."
+    },
+    {
+     "name": "oracle_checked_at",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "When the self-check ran."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "ht_gold_oracle_result": {
+   "kind": "table",
+   "description": "Result of each self-check run after the build (currently one check, A1: daily revenue recomputed from item rows vs the manager summary, tolerance 1 satang).",
+   "usage": "Informational.",
+   "joins": [],
+   "primary_key": [
+    "oracle_id"
+   ],
+   "columns": [
+    {
+     "name": "oracle_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Self-check id, e.g. 'A1'."
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "'pass', 'fail' or 'no-data'."
+    },
+    {
+     "name": "compared_days",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "How many days were compared."
+    },
+    {
+     "name": "differences",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "How many compared days differed beyond tolerance."
+    },
+    {
+     "name": "checked_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "When the check ran."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "ht_gold_source_freshness": {
+   "kind": "table",
+   "description": "For each source report type, how many files Gold used and the latest one - tells you how up to date each part of Gold is.",
+   "usage": "If a report type is old, the Gold tables built from it are old (e.g. guest_profiles -> ht_gold_guest).",
+   "joins": [],
+   "primary_key": [
+    "document_type"
+   ],
+   "columns": [
+    {
+     "name": "document_type",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Source report type, e.g. 'reservation_search', 'guest_profiles'."
+    },
+    {
+     "name": "files",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "How many files of this type Gold used."
+    },
+    {
+     "name": "latest_as_of",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Time of the newest file of this type."
+    },
+    {
+     "name": "latest_range_to",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Last business date covered by the newest file of this type."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "ht_gold_guest": {
+   "kind": "table",
+   "description": "One row per registered guest (the person recorded at check-in from their travel document), built from the guest-profile reports. Contains personal data.",
+   "usage": "guest_key is generated here (HotelTime has no guest id): 'D:<document number>|<birth date>' when both are known (key_kind = 'document', the same person is recognised across reservations), otherwise 'R:<reservation>|<given name>|<family name>' (key_kind = 'reservation_name', scoped to one reservation and never merged across reservations). If the same person later appears with complete data they become a new guest_key. Do not use stay nights from guest reports - take nights from ht_gold_stay. The email column sometimes holds a phone number (source data entry).",
+   "joins": [
+    "ht_gold_reservation_guest ON (property_id, guest_key)"
+   ],
+   "primary_key": [
+    "property_id",
+    "guest_key"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "guest_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": "identifier",
+     "description": "Generated guest identifier (see table usage notes). Keys starting 'D:' embed the document number and the birth date, so treat the key itself as personal data."
+    },
+    {
+     "name": "key_kind",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "'document' = identified by document number + birth date; 'reservation_name' = only known within one reservation."
+    },
+    {
+     "name": "given_name",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "name",
+     "description": "Given name(s), spelled as in the latest report. Personal data."
+    },
+    {
+     "name": "family_name",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "name",
+     "description": "Family name, spelled as in the latest report. Personal data."
+    },
+    {
+     "name": "birth_date",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "birthday",
+     "description": "Birth date (YYYY-MM-DD). Personal data."
+    },
+    {
+     "name": "document_number",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "document",
+     "description": "Passport / ID document number, upper-case. Personal data."
+    },
+    {
+     "name": "nationality",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Nationality as printed in the report (free text such as a country or region name)."
+    },
+    {
+     "name": "state",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "The report's 'State' field. In the data seen it holds a country name, not a province; not interpreted further."
+    },
+    {
+     "name": "email",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "email",
+     "description": "E-mail address. Personal data. Sometimes holds a phone number (source data entry)."
+    },
+    {
+     "name": "telephone",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "phone",
+     "description": "Telephone number. Personal data."
+    },
+    {
+     "name": "first_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the earliest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the latest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Internal id of the latest source file the values came from (lineage only)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_reservation_guest": {
+   "kind": "table",
+   "description": "Which registered guest belongs to which reservation (and room). Link table between ht_gold_guest and the booking tables.",
+   "usage": "reservation_from / reservation_to are exactly as printed by the guest report and match the stay's arrival / departure only about 70% of the time - join ht_gold_stay on (reservation_number, room) and use the stay's dates. Some reservation numbers here may not exist in ht_gold_reservation yet (use LEFT JOIN).",
+   "joins": [
+    "ht_gold_guest ON (property_id, guest_key)",
+    "ht_gold_stay ON (property_id, reservation_number, room)",
+    "ht_gold_reservation ON (property_id, reservation_number) - LEFT JOIN"
+   ],
+   "primary_key": [
+    "property_id",
+    "reservation_number",
+    "guest_key"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "reservation_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "HotelTime reservation number as text (e.g. '603171344'). Join key to ht_gold_reservation / ht_gold_stay."
+    },
+    {
+     "name": "guest_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": "identifier",
+     "description": "Key of the guest in ht_gold_guest. 'D:' keys embed the document number and birth date (personal data)."
+    },
+    {
+     "name": "room",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Room the guest is registered in (from the latest report that states it)."
+    },
+    {
+     "name": "reason_of_stay",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Reason of stay as printed (e.g. 'LEI - Leisure')."
+    },
+    {
+     "name": "reservation_from",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Start date as printed by the guest report. May differ from the stay's arrival."
+    },
+    {
+     "name": "reservation_to",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "End date as printed by the guest report. May differ from the stay's departure."
+    },
+    {
+     "name": "first_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the earliest source file in which this entity was seen. Not a business date."
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Timestamp (UTC ISO) of the latest source file in which this entity was seen. Not a business date."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id",
+      "guest_key"
+     ],
+     "references": "ht_gold_guest",
+     "referenced_columns": [
+      "property_id",
+      "guest_key"
+     ]
+    }
+   ]
+  },
+  "ht_gold_in_house_guest": {
+   "kind": "table",
+   "description": "Who is staying in the hotel right now: one row per person in the latest in-house guest report. Not a history - for past days use ht_gold_occupancy_snapshot.",
+   "usage": "All rows share one taken_at (the time of the latest in-house report); check it to see how fresh the list is. If that latest report was empty, this table is empty. guest_key links to ht_gold_guest for nationality, birth date, document and contact details; it is NULL when the guest's registration has not been exported yet (usually guests who checked in today).",
+   "joins": [
+    "ht_gold_guest ON (property_id, guest_key) - LEFT JOIN",
+    "ht_gold_stay ON (property_id, reservation_number, room = room_number)",
+    "ht_gold_reservation ON (property_id, reservation_number) - LEFT JOIN",
+    "ht_gold_room ON (property_id, room_number)"
+   ],
+   "primary_key": [
+    "property_id",
+    "reservation_number",
+    "room_number",
+    "guest_name"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "taken_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Snapshot time (UTC ISO, the source file's as_of)."
+    },
+    {
+     "name": "reservation_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "HotelTime reservation number as text (e.g. '603171344'). Join key to ht_gold_reservation / ht_gold_stay."
+    },
+    {
+     "name": "room_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Room number as text (may contain letters, may have a leading zero)."
+    },
+    {
+     "name": "guest_name",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": "name",
+     "description": "Name of the person staying, exactly as printed by the in-house report (usually 'LAST FIRST', sometimes upper case)."
+    },
+    {
+     "name": "reservation_owner",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "name",
+     "description": "Name the booking is under, as printed. Can differ from guest_name; '?' means the source lost a character."
+    },
+    {
+     "name": "guest_key",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "identifier",
+     "description": "Link to ht_gold_guest, matched on reservation number + name. NULL when no registration matched yet. 'D:' keys embed the document number and birth date (personal data)."
+    },
+    {
+     "name": "arrival",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Arrival date (YYYY-MM-DD) as printed by the in-house report."
+    },
+    {
+     "name": "departure",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Departure date (YYYY-MM-DD) as printed by the in-house report."
+    },
+    {
+     "name": "number_of_guests",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Number of guests in this room on the booking (same value on every person of the room)."
+    },
+    {
+     "name": "assigned_room_type_code",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Room type code of the room assigned (see ht_gold_room_type)."
+    },
+    {
+     "name": "agent",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Booking agent / channel as printed (e.g. BOOKING.COM, Expedia). DIRECT = direct booking (source prints *** NO-AGENT (DIRECT) ***)."
+    },
+    {
+     "name": "client_type",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Client type as printed (e.g. Individual, Couple)."
+    },
+    {
+     "name": "age_group",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Age group of this person as printed (Adults, Child, Infant 0 - 3)."
+    },
+    {
+     "name": "price_night",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Price per night as printed (e.g. 1772.8). Real, not satang - the one money column outside the integer-satang convention. Currency is not stated in the report."
+    },
+    {
+     "name": "is_day_use",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "1 if the report marks this as a day-use booking, else 0."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_arrival": {
+   "kind": "table",
+   "description": "Reservations arriving (or that arrived) per arrival date and room, with a check-in state. Built from the arrival reports, the latest in-house report and, as a last resort, stays. Use this - not ht_gold_reservation.status_code - to see who is coming and whether they have checked in.",
+   "usage": "One row per (arrival date, reservation, room). source says which report the row came from and source_as_of how old that observation is: rows with source = 'stay' can be stale. Count arrivals with is_room_change = 0 (a room move inside one stay creates a second row). checkin_state: in_house (in the latest in-house report), checked_in (seen in house earlier), not_yet (not in the latest in-house snapshot at checkin_as_of and arrival is not before it - not proof the guest has not come), unknown (arrival is past, no evidence). Guest names are in ht_gold_arrival_guest, only for rows that are in house now. Rows for future dates come from stays only (no arrival report covers future days yet): booked_guest_name and booked_room_type are empty, room_number is mostly NULL and source_as_of can be days old. room_slot values like '?1' are not stable between runs.",
+   "joins": [
+    "ht_gold_arrival_guest ON (property_id, arrival, reservation_number, room_slot)",
+    "ht_gold_reservation ON (property_id, reservation_number) - LEFT JOIN",
+    "ht_gold_stay ON (property_id, reservation_number) - LEFT JOIN, do not join on room"
+   ],
+   "primary_key": [
+    "property_id",
+    "arrival",
+    "reservation_number",
+    "room_slot"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "arrival",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Arrival date (YYYY-MM-DD)."
+    },
+    {
+     "name": "reservation_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "HotelTime reservation number as text (e.g. '603171344'). Join key to ht_gold_reservation / ht_gold_stay."
+    },
+    {
+     "name": "room_slot",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "The room number, or '?1', '?2' ... when a reservation has several rooms not assigned yet on that arrival date (numbered by row order in the report, so not stable until rooms are assigned). Part of the key."
+    },
+    {
+     "name": "room_number",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Assigned room; NULL when no room is assigned yet."
+    },
+    {
+     "name": "departure",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Departure date (YYYY-MM-DD) of this row."
+    },
+    {
+     "name": "nights",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Nights of this row (departure minus arrival). For a reservation that moved rooms this is the nights of this segment only; see reservation_arrival / reservation_departure for the whole stay."
+    },
+    {
+     "name": "reservation_arrival",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Earliest arrival over all rows of this reservation in this table."
+    },
+    {
+     "name": "reservation_departure",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Latest departure over all rows of this reservation in this table."
+    },
+    {
+     "name": "booked_room_type",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Booked room type as printed by the source report (a full name in the arrival reports, a code when the row comes from stays)."
+    },
+    {
+     "name": "assigned_room_type",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Assigned room type as printed by the source report."
+    },
+    {
+     "name": "agent",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Agent on the reservation, as printed by the source report."
+    },
+    {
+     "name": "is_day_use",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "1 if the report marks this as a day-use booking, otherwise 0."
+    },
+    {
+     "name": "is_room_change",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "1 if another row of the same reservation ends on the arrival date of this row, i.e. this row is a room move inside one stay, not a new arrival."
+    },
+    {
+     "name": "reservation_owner",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "name",
+     "description": "Name of the reservation owner (the person or company that booked). Personal data."
+    },
+    {
+     "name": "booked_guest_name",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "name",
+     "description": "Guest name typed on the reservation (free text, not a registered person). Personal data."
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Report the row comes from: in_house_guests, arrivals, reservations_by_arrival_date, arrival_period or stay. The newest observation wins; ties go in that order."
+    },
+    {
+     "name": "source_as_of",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Time (UTC ISO) of the source observation. Old for rows with source = stay."
+    },
+    {
+     "name": "checkin_state",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "in_house, checked_in, not_yet or unknown - see the table description. Never derived from ht_gold_reservation.status_code."
+    },
+    {
+     "name": "checkin_evidence",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Report that showed the guest in house (in_house_guests or departures); NULL when there is no evidence."
+    },
+    {
+     "name": "checkin_seen_at",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Time (UTC ISO) of the earliest snapshot that showed the guest in house; NULL when there is no evidence."
+    },
+    {
+     "name": "checkin_as_of",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Snapshot time (UTC ISO) the state was decided on: the latest in-house report for in_house / not_yet / unknown, the evidence time for checked_in."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_arrival_guest": {
+   "kind": "table",
+   "description": "Names of the guests who are in house now for an arrival row (one row per person). Child table of ht_gold_arrival.",
+   "usage": "Only rows whose checkin_state is in_house have guests here. guest_key links to ht_gold_guest and is NULL until the guest registration has been exported (usually guests who checked in today).",
+   "joins": [
+    "ht_gold_arrival ON (property_id, arrival, reservation_number, room_slot)",
+    "ht_gold_guest ON (property_id, guest_key) - LEFT JOIN"
+   ],
+   "primary_key": [
+    "property_id",
+    "arrival",
+    "reservation_number",
+    "room_slot",
+    "guest_name"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "arrival",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Arrival date of the arrival row."
+    },
+    {
+     "name": "reservation_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "HotelTime reservation number as text (e.g. '603171344'). Join key to ht_gold_reservation / ht_gold_stay."
+    },
+    {
+     "name": "room_slot",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Room slot of the arrival row."
+    },
+    {
+     "name": "guest_name",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": "name",
+     "description": "Name of the person staying, as printed by the in-house report. Personal data."
+    },
+    {
+     "name": "guest_key",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "identifier",
+     "description": "Key of the guest in ht_gold_guest; NULL until the registration has been exported."
+    },
+    {
+     "name": "seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Time (UTC ISO) of the in-house report that listed the guest."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id",
+      "guest_key"
+     ],
+     "references": "ht_gold_guest",
+     "referenced_columns": [
+      "property_id",
+      "guest_key"
+     ]
+    },
+    {
+     "columns": [
+      "property_id",
+      "arrival",
+      "reservation_number",
+      "room_slot"
+     ],
+     "references": "ht_gold_arrival",
+     "referenced_columns": [
+      "property_id",
+      "arrival",
+      "reservation_number",
+      "room_slot"
+     ]
+    }
+   ]
+  },
+  "ht_gold_arrival_room_conflict": {
+   "kind": "table",
+   "description": "Data-quality table: arrival rows where two reports (other than stays) gave different rooms for the same arrival date and reservation. The row here is the room that lost.",
+   "usage": "Not needed for analysis.",
+   "joins": [],
+   "primary_key": [
+    "property_id",
+    "arrival",
+    "reservation_number",
+    "source",
+    "room_number"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "arrival",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Arrival date."
+    },
+    {
+     "name": "reservation_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "HotelTime reservation number as text (e.g. '603171344'). Join key to ht_gold_reservation / ht_gold_stay."
+    },
+    {
+     "name": "room_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Room number as text (may contain letters, may have a leading zero)."
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Report that gave the losing room."
+    },
+    {
+     "name": "source_as_of",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Time (UTC ISO) of that report."
+    },
+    {
+     "name": "winner_source",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Report whose room was used in ht_gold_arrival."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "ht_gold_data_gaps": {
+   "kind": "table",
+   "description": "End-of-day snapshots that were never taken. A snapshot report (rooms, in-house guests, balances ...) shows the hotel only as it is right now, so a missed run cannot be fetched later. A day is listed when its 23:00 round did not take the snapshot (the 23:00 round is the end-of-day version).",
+   "usage": "Before reading a snapshot table for a day, check this table: no row for that day means the end-of-day snapshot exists; a row means that day's end-of-day picture is lost, so an empty or missing day is 'not taken', not 'nothing happened'. Empty table = no known gaps. Per-day sales reports are not affected - they are re-fetched afterwards.",
+   "joins": [],
+   "primary_key": [
+    "property_id",
+    "day",
+    "round",
+    "report"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Property (hotel) the gap belongs to."
+    },
+    {
+     "name": "day",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Business date (Thai time) whose end-of-day snapshot is missing."
+    },
+    {
+     "name": "round",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Extraction round that decides the day. Always '23' (the 23:00 round)."
+    },
+    {
+     "name": "report",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "'*' = every snapshot report of that day; otherwise the one report that is missing (e.g. 'departures')."
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "'fetch-failed' = the round ran but the export failed; 'snapshot-missing' = the round left no trace (it did not run)."
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "'not-run' for snapshot-missing; for fetch-failed the exporter's cause: dns, network, login, form, other, or unknown (older files carry no cause)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_daily_payment": {
+   "kind": "table",
+   "description": "Money received per issue date and payment type, from HotelTime's Accounting report (deposit invoices, including their corrections and cancellations). Amounts are THB with 2 decimals (not satang).",
+   "usage": "Four dashboard groups: CASE WHEN ota_virtual_card = 1 THEN 'OTA virtual card' ELSE payment_target END. Cash per day: WHERE payment_target = 'Cash'. payment_type = '' holds correction / cancelled invoices that HotelTime gives no payment type; a correction is negative and a cancelled invoice positive, so this row is the net (0 when a cancellation and its correction fall on the same day). ota_virtual_card relies on staff typing 'VCC' in the reservation note, so a missed note stays under Card. To compare with ht_gold_daily_revenue divide its satang by 100. Checked every build against the deposit ledger per invoice (oracle A2).",
+   "joins": [
+    "ht_gold_daily_revenue ON (property_id, issue_date = data_date) - compare only, not a key",
+    "ht_gold_invoice ON (property_id) WHERE kind = 'deposit' AND issue_date matches - compare totals, not a key"
+   ],
+   "primary_key": [
+    "property_id",
+    "issue_date",
+    "payment_type",
+    "ota_virtual_card"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Property (hotel)."
+    },
+    {
+     "name": "issue_date",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Issue date of the invoices (YYYY-MM-DD)."
+    },
+    {
+     "name": "payment_type",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "HotelTime 'Payment type' as written (Cash, Master Card, XCaliber, Trip.COM ...). '' = correction / cancelled invoices with no payment type."
+    },
+    {
+     "name": "payment_target",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "HotelTime 'Payment target' grouping: Cash, Card, Bank transfer or Custom. NULL when payment_type is ''."
+    },
+    {
+     "name": "ota_virtual_card",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "1 = Card payment whose reservation note says 'VCC' (Booking.com / Expedia virtual card), 0 otherwise."
+    },
+    {
+     "name": "total_incl_vat",
+     "type": "REAL",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Sum of 'Total incl. VAT' in THB, rounded to 2 decimals per row of this table. Negative rows are corrections."
+    },
+    {
+     "name": "currency",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Always 'THB'."
+    },
+    {
+     "name": "invoice_count",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Number of distinct invoices summed into this row."
+    },
+    {
+     "name": "source_rows",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "How many report rows were summed into this row."
+    },
+    {
+     "name": "first_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "When the first Accounting report file of this day was taken (UTC)."
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "When the latest Accounting report file of this day was taken (UTC)."
+    },
+    {
+     "name": "source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "The Accounting report file the numbers come from (latest of the day)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
+  },
+  "ht_gold_account_inference": {
+   "kind": "view",
+   "description": "Heuristic reservation guess for hotel / guest accounts that have no observed link: the highest reservation number not above the account id and within 50 of it. Only validated for hotel accounts.",
+   "usage": "Already folded into ht_gold_account (link_source = 'inferred'). Prefer that table.",
+   "joins": [],
+   "primary_key": [],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Site identifier, currently always 'th07'. First part of every key."
+    },
+    {
+     "name": "account_id",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Account id."
+    },
+    {
+     "name": "reservation_number",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Guessed reservation number (NULL if no reservation within range)."
+    }
+   ],
+   "foreign_keys": []
+  }
+ },
+ "pii_columns": [
+  "ht_gold_account.customer_name",
+  "ht_gold_arrival.booked_guest_name",
+  "ht_gold_arrival.reservation_owner",
+  "ht_gold_arrival_guest.guest_key",
+  "ht_gold_arrival_guest.guest_name",
+  "ht_gold_guest.birth_date",
+  "ht_gold_guest.document_number",
+  "ht_gold_guest.email",
+  "ht_gold_guest.family_name",
+  "ht_gold_guest.given_name",
+  "ht_gold_guest.guest_key",
+  "ht_gold_guest.telephone",
+  "ht_gold_in_house_guest.guest_key",
+  "ht_gold_in_house_guest.guest_name",
+  "ht_gold_in_house_guest.reservation_owner",
+  "ht_gold_invoice.customer_name",
+  "ht_gold_invoice.identity_document_no",
+  "ht_gold_invoice.tax_id",
+  "ht_gold_occupancy_snapshot.guest_names",
+  "ht_gold_occupancy_snapshot.reservation_owner",
+  "ht_gold_reservation.owner_name",
+  "ht_gold_reservation_guest.guest_key",
+  "ht_gold_stay.booked_guest_names"
+ ]
+}

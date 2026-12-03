@@ -1,0 +1,7 @@
+{
+  "name": "chawengburi",
+  "owner": { "name": "Chawengburi" },
+  "plugins": [
+    { "name": "chawengburi", "source": ".", "description": "Chawengburi skills: ask questions about hotel and restaurant data." }
+  ]
+}
