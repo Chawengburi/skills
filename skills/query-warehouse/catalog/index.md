@@ -1,16 +1,12 @@
 # Hotel data catalog (Gold)
 
-Read this page first, then open only the table pages you need (`catalog/<name>.md`, names without the `ht_gold_` prefix). Machine-readable version: `columns.json`. Full DDL: `gold.sql`.
+Open `<name>.md` (name without `ht_gold_`) for every table you query.
 
 ## Conventions
 
 - **Money** is integer **satang** (1/100 baht): `total_incl_vat_satang / 100.0` = THB.
 - **Dates** are ISO text `YYYY-MM-DD`; **timestamps** are UTC ISO text. **Ids and numbers** (reservation, room, invoice) are **text** - keep leading zeros and letters.
 - **Snapshots** (`occupancy_snapshot`, `room_status_snapshot`) hold many points in time. Always filter to one `taken_at` (usually the latest) or you will count the same room / guest many times.
-- **Freshness first:** `SELECT * FROM ht_gold_build` tells you when Gold was built and how recent the newest source file is (`silver_latest_as_of`).
-- **Personal data** (names, birth dates, document numbers, e-mail, phone, tax ids) is marked PII in the table pages and in `columns.json` (`pii_columns`).
-- **Only `ht_gold_*` exists** in the database. Do not look for raw report tables.
-- Tables ending in `_conflict` are data-quality side tables, not part of analysis.
 
 ## Tables
 
@@ -62,12 +58,7 @@ Read this page first, then open only the table pages you need (`catalog/<name>.m
 
 ### Data-quality tables (normally ignorable)
 
-- [`ht_gold_account_link_conflict`](./account_link_conflict.md) - Data-quality table: accounts that were seen next to more than one reservation across snapshots.
-- [`ht_gold_account_kind_conflict`](./account_kind_conflict.md) - Data-quality table: accounts whose kind (hotel / guest) differed between snapshots.
-- [`ht_gold_invoice_link_conflict`](./invoice_link_conflict.md) - Data-quality table: invoices whose link to a reservation / post master was contradictory between reports.
-- [`ht_gold_room_status_conflict`](./room_status_conflict.md) - Data-quality table: (snapshot, room) pairs where the two housekeeping reports disagreed on status.
-- [`ht_gold_occupancy_room_conflict`](./occupancy_room_conflict.md) - Data-quality table: reservations that are listed with more than one room in the same snapshot (can be legitimate multi-room bookings).
-- [`ht_gold_arrival_room_conflict`](./arrival_room_conflict.md) - Data-quality table: arrival rows where two reports (other than stays) gave different rooms for the same arrival date and reservation.
+Data-quality side tables, not part of analysis: [`ht_gold_account_link_conflict`](./account_link_conflict.md), [`ht_gold_account_kind_conflict`](./account_kind_conflict.md), [`ht_gold_invoice_link_conflict`](./invoice_link_conflict.md), [`ht_gold_room_status_conflict`](./room_status_conflict.md), [`ht_gold_occupancy_room_conflict`](./occupancy_room_conflict.md), [`ht_gold_arrival_room_conflict`](./arrival_room_conflict.md).
 
 ## Common join paths
 

@@ -10,10 +10,10 @@ Claude Code plugin with Chawengburi's skills.
 
 ```bash
 claude plugin marketplace add Chawengburi/skills
-claude plugin install chawengburi@chawengburi
+claude plugin install chawengburi@chawengburi-skills
 ```
 
-Then turn on updates: type `/plugin` in Claude Code, open **Marketplaces**, pick `chawengburi`, turn on **auto-update**. New versions then arrive by themselves.
+Then turn on updates: type `/plugin` in Claude Code, open **Marketplaces**, pick `chawengburi-skills`, turn on **auto-update**. New versions then arrive by themselves.
 
 Had the old copy installed? Remove it so Claude doesn't see the skill twice:
 
@@ -23,6 +23,6 @@ rm -rf ~/.claude/skills/hoteltime-data
 
 ## Maintainers
 
-`skills/warehouse/query-warehouse/` is copied from the `hoteltime-schema` repo. Don't edit it here: change it there, run `tools/publish_skill.sh`, then commit and push this repo. Every push is a new version.
+`skills/query-warehouse/` is maintained here (it used to be copied from `hoteltime-schema`, whose `tools/gen_warehouse.py` is now deprecated). Edit it here, then commit and push. Every push is a new version.
 
 Before pushing: `claude plugin validate .`
