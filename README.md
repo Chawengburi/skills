@@ -25,4 +25,11 @@ rm -rf ~/.claude/skills/hoteltime-data
 
 `skills/query-warehouse/` is maintained here (it used to be copied from `hoteltime-schema`, whose `tools/gen_warehouse.py` is now deprecated). Edit it here, then commit and push. Every push is a new version.
 
+To see whether the catalog matches live D1 (uses the login from `d1_query.py login`):
+
+```bash
+python3 scripts/sync_schema.py check   # exit 0 = match, 1 = differences, 2-5 = could not run
+python3 -m unittest discover tests     # tests, standard library only
+```
+
 Before pushing: `claude plugin validate .`

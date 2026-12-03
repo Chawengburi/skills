@@ -108,6 +108,14 @@ def resolve_database(cred, alias):
     return cred['account_id'], db
 
 
+def connect(alias):
+    """(token, account_id, database id) for an alias, from the token env var / credentials file; raises Fail(3) when not set up"""
+    token, _ = token_source()
+    if not token: raise Fail('no credentials - run `python3 d1_query.py status` for instructions', 3)
+    account_id, db = resolve_database(load(), alias)
+    return token, account_id, db['id']
+
+
 def run_sql(token, account_id, db_id, sql):
     r = call('POST', f'/accounts/{account_id}/d1/database/{db_id}/query', token, {'sql': sql})
     if not r.get('success'):
@@ -184,11 +192,9 @@ def fmt(rows, how, pii=None):
 def cmd_query(a):
     stmt = check_sql(a.sql)
     pii = pii_columns(a.alias) if a.mask_pii else None    # checked before any data is fetched
-    token, _ = token_source()
-    if not token: print('NO CREDENTIALS - run `status` for instructions', file=sys.stderr); return 3
-    account_id, db = resolve_database(load(), a.alias)
+    token, account_id, db_id = connect(a.alias)
     n = max(1, min(a.limit, 5000))
-    rows = run_sql(token, account_id, db['id'], f'SELECT * FROM (\n{stmt}\n) LIMIT {n}')
+    rows = run_sql(token, account_id, db_id, f'SELECT * FROM (\n{stmt}\n) LIMIT {n}')
     print(fmt(rows, a.format, pii))
     if a.format == 'table': print(f'\n({len(rows)} row{"s" if len(rows) != 1 else ""}' + (f'; limit {n} reached - narrow the query or raise --limit' if len(rows) >= n else '') + ')')
     return 0
