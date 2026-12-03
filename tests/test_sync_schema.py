@@ -114,6 +114,10 @@ class Update(Base):
             text = self.page(name).replace('TODO', 'Guests.')
             with open(os.path.join(self.skill, 'catalog', name), 'w', encoding='utf-8') as f: f.write(text)
         code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn('Generated file differs from what update writes:\n  columns.json\n', out)  # the new descriptions are not in it yet
+        self.assertEqual(self.update()[0], 0)
+        code, out = self.check()
         self.assertEqual(code, 0, out)
 
     def test_new_view_page_has_view_title_and_no_key(self):
@@ -144,10 +148,11 @@ class Update(Base):
 
     def test_removed_table_and_column_are_reported_not_deleted(self):
         self.sql('DROP VIEW ht_gold_room_count; ALTER TABLE ht_gold_build DROP COLUMN built_at;')
-        before = snapshot(self.skill)
+        catalog = os.path.join(self.skill, 'catalog')
+        before = snapshot(catalog)
         code, out = self.update()
         self.assertEqual(code, 0, out)
-        self.assertEqual(snapshot(self.skill), before)
+        self.assertEqual(snapshot(catalog), before)  # the generated files follow D1; the pages are left for a person
         self.assertIn('ht_gold_room_count', out)
         self.assertIn('ht_gold_build.built_at', out)
         self.assertEqual(self.check()[0], 1)
@@ -174,6 +179,70 @@ class Update(Base):
         self.assertEqual(code, 1, out)
         self.assertIn('Catalog page with no index line:\n  room.md\n', out)
         self.assertIn('Index line pointing to no page:\n  gone.md\n', out)
+
+
+class Generated(Base):
+    """update writes columns.json and gold.sql from D1 (structure) + pages (meaning); check fails when they drift"""
+    def gen(self, name): return open(os.path.join(self.skill, name), encoding='utf-8').read()
+
+    def test_pii_flag_on_page_reaches_pii_columns_and_is_masked(self):
+        path = os.path.join(self.skill, 'catalog', 'room.md')
+        text = self.page('room.md').replace("| `room_number` | text | no |  |", "| `room_number` | text | no | **yes** |")
+        with open(path, 'w', encoding='utf-8') as f: f.write(text)
+        code, out = self.update()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.loads(self.gen('columns.json'))['pii_columns'], ['ht_gold_room.room_number'])
+        sys.path.insert(0, os.path.join(HERE, '..', 'skills', 'query-warehouse', 'scripts'))
+        import d1_query as d1
+        old = d1.HERE; d1.HERE = os.path.join(self.skill, 'scripts'); os.makedirs(d1.HERE); self.addCleanup(setattr, d1, 'HERE', old)
+        rows = [{'property_id': 'th07', 'room_number': '101'}]
+        self.assertEqual(json.loads(d1.fmt(rows, 'json', d1.pii_columns('hoteltime'))), [{'property_id': 'th07', 'room_number': '***'}])
+
+    def test_new_column_counts_as_pii_until_a_person_decides(self):
+        self.sql('ALTER TABLE ht_gold_room ADD COLUMN floor INTEGER;')
+        self.assertEqual(self.update()[0], 0)
+        self.assertIn('ht_gold_room.floor', json.loads(self.gen('columns.json'))['pii_columns'])
+
+    def test_hand_edit_to_either_generated_file_fails_check(self):
+        for name in ('columns.json', 'gold.sql'):
+            with self.subTest(name):
+                path = os.path.join(self.skill, name); good = self.gen(name)
+                with open(path, 'w', encoding='utf-8') as f: f.write(good.replace('ht_gold_room', 'ht_gold_rooms', 1))
+                code, out = self.check()
+                self.assertEqual(code, 1, out)
+                self.assertIn(f'Generated file differs from what update writes:\n  {name}\n', out)
+                with open(path, 'w', encoding='utf-8') as f: f.write(good)
+        self.assertEqual(self.check()[0], 0)
+
+    def test_update_twice_gives_identical_files(self):
+        self.sql('CREATE TABLE ht_gold_guest (id TEXT PRIMARY KEY, room_number TEXT REFERENCES ht_gold_room (room_number));'
+                 'CREATE INDEX ht_gold_guest_room ON ht_gold_guest (room_number); CREATE INDEX ht_gold_w_room_n ON ht_gold_w_room (room_number);')
+        self.update()
+        first = (self.gen('columns.json'), self.gen('gold.sql'))
+        code, out = self.update()
+        self.assertEqual((code, (self.gen('columns.json'), self.gen('gold.sql'))), (0, first), out)
+        self.assertIn('Nothing to change', out)
+
+    def test_columns_json_shape_and_values(self):
+        data = json.loads(self.gen('columns.json'))
+        self.assertEqual(list(data), ['schema_hash', 'conventions', 'tables', 'pii_columns'])
+        self.assertEqual(list(data['tables']), ['ht_gold_build', 'ht_gold_room', 'ht_gold_room_count'])
+        self.assertEqual(data['tables']['ht_gold_room'], {
+            'kind': 'table', 'description': 'One row per room.', 'usage': '', 'joins': [], 'primary_key': ['property_id', 'room_number'],
+            'columns': [{'name': 'property_id', 'type': 'TEXT', 'nullable': False, 'primary_key': True, 'pii': None, 'description': 'Hotel site.'},
+                        {'name': 'room_number', 'type': 'TEXT', 'nullable': False, 'primary_key': True, 'pii': None, 'description': 'Room number.'}],
+            'foreign_keys': []})
+        self.assertEqual(data['tables']['ht_gold_room_count']['kind'], 'view')
+
+    def test_ddl_header_names_this_script_and_round_trips(self):
+        sql = self.gen('gold.sql')
+        self.assertTrue(sql.startswith('-- Gold schema as published to D1 (tables, indexes, views). GENERATED from live D1 by scripts/sync_schema.py update'))
+        for old in ('hoteltime-schema', 'gen_warehouse'): self.assertNotIn(old, sql)
+        for out_of_scope in ('fs_gold', '_gold_w_', 'silver', 'pipeline'): self.assertNotIn(out_of_scope, sql)
+        self.assertIn('CREATE INDEX ht_gold_room_by_number', sql)
+        # gold.sql alone rebuilds the same schema: load it into a fresh database and nothing changes
+        os.remove(self.db); self.sql(sql)
+        self.assertEqual(self.check(), (0, 'OK: 3 Gold tables, all documented.\n'))
 
 
 class CouldNotRun(unittest.TestCase):

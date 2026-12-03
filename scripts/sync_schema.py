@@ -4,15 +4,17 @@
 
 check   lists Gold tables that are in D1 but have no catalog page, catalog pages whose table is gone from D1,
         and per table: columns missing from the page, documented columns gone from D1, and columns whose type or null changed.
-        Also fails while any TODO is left in the catalog, or when a page has no index line or an index line points to no page. Changes nothing.
-update  writes a TODO page and index line for each new table, appends TODO rows for new columns and refreshes changed type / null cells.
+        Also fails while any TODO is left in the catalog, when a page has no index line or an index line points to no page,
+        or when columns.json / gold.sql differ from what update would write. Changes nothing.
+update  rewrites columns.json and gold.sql (structure from D1, descriptions / joins / PII flags from the pages; same input, same bytes),
+        writes a TODO page and index line for each new table, appends TODO rows for new columns and refreshes changed type / null cells.
         Never rewords, reorders or deletes what people wrote: removed tables and columns are only reported.
 Both read live D1 with the login stored by `d1_query.py login` (or the token env var), or a local SQLite file with --sqlite.
 
 Exit codes: 0 docs match D1 (check) / files written (update) - 1 differences found - 2 bad usage - 3 no credentials - 4 token rejected - 5 Cloudflare / network error
 (2-5 mean the check could not run; same meanings as d1_query.py)
 """
-import argparse, contextlib, glob, os, re, sqlite3, sys
+import argparse, contextlib, glob, hashlib, json, os, re, sqlite3, sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 sys.path.insert(0, os.path.join(ROOT, 'skills', 'query-warehouse', 'scripts'))
@@ -24,6 +26,13 @@ IN_SCOPE = re.compile(r'^(ht)_gold_(?!w_)')
 # The LIKE only keeps pragma_table_info off D1's internal tables (SQLITE_AUTH); IN_SCOPE is still the scope rule.
 COLUMNS = ("SELECT m.name AS tbl, m.type AS kind, p.name AS col, p.type AS type, p.\"notnull\" AS nn, p.pk AS pk FROM sqlite_master m JOIN pragma_table_info(m.name) p"
            " WHERE m.type IN ('table', 'view') AND m.name LIKE '%\\_gold\\_%' ESCAPE '\\' ORDER BY m.name, p.cid")
+# one row per foreign key column, and the DDL text of every Gold table, index and view (autoindexes have no sql)
+FKS = ("SELECT m.name AS tbl, f.id AS id, f.\"table\" AS ref, f.\"from\" AS src, f.\"to\" AS dst FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) f"
+       " WHERE m.type = 'table' AND m.name LIKE '%\\_gold\\_%' ESCAPE '\\' ORDER BY m.name, f.id, f.seq")
+DDL = "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL AND tbl_name LIKE '%\\_gold\\_%' ESCAPE '\\'"
+CONVENTIONS = {'money': 'integer satang (1/100 THB)', 'dates': 'ISO text YYYY-MM-DD', 'timestamps': 'UTC ISO text', 'ids': 'text'}
+SQL_HEADER = ('-- Gold schema as published to D1 (tables, indexes, views). GENERATED from live D1 by scripts/sync_schema.py update - do not edit.\n'
+              '-- Money columns are integer satang (1/100 THB). Dates are ISO text. Ids are text.\n')
 HEADER = '| Column | Type | Null | PII | Description |'
 PREFIX = 'ht_gold_'  # page file name = table name without this
 NEW_GROUP = '### New tables (sort me)'
@@ -31,18 +40,70 @@ TODO = re.compile(r'\bTODO\b')
 SECTIONS = {'**One row per:**': 'one_row_per', '**Usage notes:**': 'usage_notes', '**Relationships:**': 'relationships'}
 
 
-def d1_tables(args):
-    """{table: {'view': bool, 'cols': {column: {'type', 'null': 'yes'|'no', 'pk'}}}} for every in-scope table and view"""
+def d1_read(args):
+    """(columns, foreign keys, ddl) rows as tuples, from live D1 or the --sqlite file"""
     if args.sqlite:
         if not os.path.isfile(args.sqlite): raise d1.Fail(f'no such SQLite file: {args.sqlite}', 2)
-        with contextlib.closing(sqlite3.connect(f'file:{args.sqlite}?mode=ro', uri=True)) as c: rows = c.execute(COLUMNS).fetchall()
-    else:
-        rows = [(r['tbl'], r['kind'], r['col'], r['type'], r['nn'], r['pk']) for r in d1.run_sql(*d1.connect(args.alias), COLUMNS)]
+        with contextlib.closing(sqlite3.connect(f'file:{args.sqlite}?mode=ro', uri=True)) as c: return [c.execute(q).fetchall() for q in (COLUMNS, FKS, DDL)]
+    conn = d1.connect(args.alias)
+    return [[tuple(r.values()) for r in d1.run_sql(*conn, q)] for q in (COLUMNS, FKS, DDL)]
+
+
+def d1_tables(args):
+    """{table: {'view': bool, 'cols': {column: {'type', 'raw_type', 'null': 'yes'|'no', 'pk'}}, 'fks': {id: (ref, [(from, to)])}, 'ddl': [(type, name, sql)]}}
+    for every in-scope table and view; 'ddl' holds the table's own CREATE plus its indexes"""
+    cols, fks, ddl = d1_read(args)
     out = {}
-    for t, kind, col, typ, nn, pk in rows:
+    for t, kind, col, typ, nn, pk in cols:
         if not IN_SCOPE.match(t): continue
         # a primary key column counts as not null, as the existing pages document it
-        out.setdefault(t, {'view': kind == 'view', 'cols': {}})['cols'][col] = {'type': (typ or '').lower(), 'null': 'no' if nn or pk else 'yes', 'pk': pk}
+        out.setdefault(t, {'view': kind == 'view', 'cols': {}, 'fks': {}, 'ddl': []})['cols'][col] = {
+            'type': (typ or '').lower(), 'raw_type': typ or '', 'null': 'no' if nn or pk else 'yes', 'pk': pk}
+    for t, i, ref, src, dst in fks:
+        if t in out: out[t]['fks'].setdefault(i, (ref, []))[1].append((src, dst))
+    for typ, name, tbl, sql in ddl:
+        if tbl in out: out[tbl]['ddl'].append((typ, name, sql))
+    return out
+
+
+def pk(table): return [c for c, col in sorted(table['cols'].items(), key=lambda kv: kv[1]['pk']) if col['pk']]
+
+
+def generated(live, docs):
+    """{'columns.json': text, 'gold.sql': text}: structure from D1, meaning from the pages. Same input, same bytes."""
+    order = {'table': 0, 'index': 1, 'view': 2}  # views last: they read the tables
+    ddl = sorted((x for t in live.values() for x in t['ddl']), key=lambda x: (order.get(x[0], 3), x[1]))
+    sql = SQL_HEADER + ''.join(f'\n{s.strip()};\n' for _, _, s in ddl)
+    tables = {}
+    for t in sorted(live):
+        page = docs.get(t, {})
+        cells = {c['name']: c for c in page.get('columns', [])}
+        fks = []
+        for ref, pairs in live[t]['fks'].values():
+            # "to" is empty when the key points at the referenced table's primary key
+            dst = [d for _, d in pairs] if all(d for _, d in pairs) else pk(live[ref]) if ref in live else [d or '' for _, d in pairs]
+            fks.append({'columns': [s for s, _ in pairs], 'references': ref, 'referenced_columns': dst})
+        tables[t] = {
+            'kind': 'view' if live[t]['view'] else 'table', 'description': page.get('description', ''), 'usage': page.get('usage_notes', ''),
+            'joins': [r.replace('`', '') for r in page.get('relationships', []) if not r.rstrip().endswith('[foreign key]')],
+            'primary_key': pk(live[t]),
+            'columns': [{'name': c, 'type': col['raw_type'], 'nullable': col['null'] == 'yes', 'primary_key': bool(col['pk']),
+                         # fail closed: only a blank PII cell means not personal data; a column with no page row counts as PII
+                         'pii': (cells[c]['pii'].strip('* ') or None) if c in cells else 'TODO',
+                         'description': cells.get(c, {}).get('description', '')} for c, col in live[t]['cols'].items()],
+            'foreign_keys': sorted(fks, key=lambda f: (f['references'], f['columns']))}
+    pii = sorted(f'{t}.{c["name"]}' for t, v in tables.items() for c in v['columns'] if c['pii'])
+    body = {'conventions': CONVENTIONS, 'tables': tables, 'pii_columns': pii}
+    h = hashlib.sha256((json.dumps(body, sort_keys=True, ensure_ascii=False) + sql).encode()).hexdigest()[:16]
+    return {'columns.json': json.dumps({'schema_hash': h, **body}, indent=1, ensure_ascii=False) + '\n', 'gold.sql': sql}
+
+
+def stale_generated(args, live, docs):
+    """generated files whose bytes differ from what update would write"""
+    out = []
+    for name, text in generated(live, docs).items():
+        p = os.path.join(args.skill_dir, name)
+        if not os.path.exists(p) or read(p) != text: out.append(name)
     return out
 
 
@@ -132,11 +193,12 @@ def cmd_check(args):
                 ('Column type changed (page -> D1)', [f'{t}.{c}: {a} -> {b}' for t, c, a, b in d['retyped']]),
                 ('Column null changed (page -> D1)', [f'{t}.{c}: {a} -> {b}' for t, c, a, b in d['renulled']]),
                 ('Catalog page with no index line', unindexed), ('Index line pointing to no page', dead),
-                ('TODO left (fill in by hand)', todos(args.skill_dir))]
+                ('TODO left (fill in by hand)', todos(args.skill_dir)),
+                ('Generated file differs from what update writes', stale_generated(args, live, docs))]
     if not any(items for _, items in problems): print(f'OK: {len(live)} Gold tables, all documented.'); return 0
     for title, items in problems:
         if items: print(f'{title}:\n' + ''.join(f'  {x}\n' for x in items))
-    print('Fix: python3 scripts/sync_schema.py update, fill in the TODOs, then run check again.')
+    print('Fix: python3 scripts/sync_schema.py update, fill in the TODOs, run update again, then check.')
     return 1
 
 
@@ -144,7 +206,7 @@ def row(name, col): return f"| `{name}` | {col['type']} | {col['null']} | TODO |
 
 
 def new_page(t, table):
-    keys = ', '.join(c for c, col in sorted(table['cols'].items(), key=lambda kv: kv[1]['pk']) if col['pk'])
+    keys = ', '.join(pk(table))
     return (f"# {t}{' (view)' if table['view'] else ''}\n\nTODO\n\n**One row per:** {f'`{keys}`' if keys else 'TODO'}\n\n"
             f'**Usage notes:** TODO\n\n{HEADER}\n|---|---|---|---|---|\n' + ''.join(row(c, col) for c, col in table['cols'].items()))
 
@@ -211,11 +273,14 @@ def cmd_update(args):
             entries.append(f"- [`{p['table']}`](./{f}){' (view)' if p['view'] else ''} - {first_sentence(p['description']) or 'TODO'}\n")
         add_index_lines(os.path.join(cat, 'index.md'), entries)
         changed += [f'index line for catalog/{f}' for f in unindexed]
+    docs = documented(args.skill_dir)  # again: the pages written above feed the generated files
+    for name in stale_generated(args, live, docs):
+        write(os.path.join(args.skill_dir, name), generated(live, docs)[name]); changed.append(f'regenerated {name}')
     _, dead = index_problems(args.skill_dir)
     person = ([f'delete page for {t} (gone from D1)' for t in d['gone']] + [f'delete row {t}.{c} (gone from D1)' for t, c in d['removed']]
               + [f'remove index line for {f} (no such page)' for f in dead] + [f'fill TODOs in {x}' for x in todos(args.skill_dir)])
     print('Changed:\n' + ''.join(f'  {x}\n' for x in changed) if changed else 'Nothing to change.\n')
-    if person: print('Needs a person:\n' + ''.join(f'  {x}\n' for x in person) + 'Then run: python3 scripts/sync_schema.py check')
+    if person: print('Needs a person:\n' + ''.join(f'  {x}\n' for x in person) + 'Then run: python3 scripts/sync_schema.py update, then check')
     return 0
 
 

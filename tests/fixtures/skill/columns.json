@@ -1,0 +1,95 @@
+{
+ "schema_hash": "bc4e9c43103b3b34",
+ "conventions": {
+  "money": "integer satang (1/100 THB)",
+  "dates": "ISO text YYYY-MM-DD",
+  "timestamps": "UTC ISO text",
+  "ids": "text"
+ },
+ "tables": {
+  "ht_gold_build": {
+   "kind": "table",
+   "description": "The last Gold build.",
+   "usage": "",
+   "joins": [],
+   "primary_key": [
+    "id"
+   ],
+   "columns": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Always 1."
+    },
+    {
+     "name": "built_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "When Gold was built."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "ht_gold_room": {
+   "kind": "table",
+   "description": "One row per room.",
+   "usage": "",
+   "joins": [],
+   "primary_key": [
+    "property_id",
+    "room_number"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Hotel site."
+    },
+    {
+     "name": "room_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Room number."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "ht_gold_room_count": {
+   "kind": "view",
+   "description": "Rooms per property.",
+   "usage": "",
+   "joins": [],
+   "primary_key": [],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Hotel site."
+    },
+    {
+     "name": "rooms",
+     "type": "",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Number of rooms."
+    }
+   ],
+   "foreign_keys": []
+  }
+ },
+ "pii_columns": []
+}
