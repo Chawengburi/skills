@@ -3,12 +3,14 @@
     python3 scripts/sync_schema.py check|update [--alias hoteltime] [--sqlite FILE] [--skill-dir DIR]
 
 check   lists Gold tables that are in D1 but have no catalog page, catalog pages whose table is gone from D1,
-        and per table: columns missing from the page, documented columns gone from D1, and columns whose type or null changed.
+        and per table: columns missing from the page, documented columns gone from D1, columns whose type or null changed,
+        foreign keys with no '[foreign key]' line under **Relationships:**, and '[foreign key]' lines whose key is gone from D1.
         Also fails while any TODO is left in the catalog, when a page has no index line or an index line points to no page,
         or when columns.json / gold.sql differ from what update would write. Changes nothing.
 update  rewrites columns.json and gold.sql (structure from D1, descriptions / joins / PII flags from the pages; same input, same bytes),
-        writes a TODO page and index line for each new table, appends TODO rows for new columns and refreshes changed type / null cells.
-        Never rewords, reorders or deletes what people wrote: removed tables and columns are only reported.
+        writes a TODO page and index line for each new table, appends TODO rows for new columns, refreshes changed type / null cells,
+        and appends a '[foreign key]' Relationships line for each new foreign key.
+        Never rewords, reorders or deletes what people wrote: removed tables, columns and foreign keys are only reported.
 Both read live D1 with the login stored by `d1_query.py login` (or the token env var), or a local SQLite file with --sqlite.
 
 Exit codes: 0 docs match D1 (check) / files written (update) - 1 differences found - 2 bad usage - 3 no credentials - 4 token rejected - 5 Cloudflare / network error
@@ -70,6 +72,24 @@ def d1_tables(args):
 def pk(table): return [c for c, col in sorted(table['cols'].items(), key=lambda kv: kv[1]['pk']) if col['pk']]
 
 
+def foreign_keys(live, t):
+    """[{columns, references, referenced_columns}] for table t, sorted; multi-column keys keep D1's column order"""
+    fks = []
+    for ref, pairs in live[t]['fks'].values():
+        # "to" is empty when the key points at the referenced table's primary key
+        dst = [d for _, d in pairs] if all(d for _, d in pairs) else pk(live[ref]) if ref in live else [d or '' for _, d in pairs]
+        fks.append({'columns': [s for s, _ in pairs], 'references': ref, 'referenced_columns': dst})
+    return sorted(fks, key=lambda f: (f['references'], f['columns']))
+
+
+def fk_lines(live, t):
+    """the Relationships list items (without '- ') a page should have for table t's foreign keys"""
+    return [f"`{t}` ({', '.join(f['columns'])}) -> `{f['references']}` ({', '.join(f['referenced_columns'])}) [foreign key]" for f in foreign_keys(live, t)]
+
+
+def is_fk_line(item): return item.rstrip().endswith('[foreign key]')
+
+
 def generated(live, docs):
     """{'columns.json': text, 'gold.sql': text}: structure from D1, meaning from the pages. Same input, same bytes."""
     order = {'table': 0, 'index': 1, 'view': 2}  # views last: they read the tables
@@ -79,20 +99,15 @@ def generated(live, docs):
     for t in sorted(live):
         page = docs.get(t, {})
         cells = {c['name']: c for c in page.get('columns', [])}
-        fks = []
-        for ref, pairs in live[t]['fks'].values():
-            # "to" is empty when the key points at the referenced table's primary key
-            dst = [d for _, d in pairs] if all(d for _, d in pairs) else pk(live[ref]) if ref in live else [d or '' for _, d in pairs]
-            fks.append({'columns': [s for s, _ in pairs], 'references': ref, 'referenced_columns': dst})
         tables[t] = {
             'kind': 'view' if live[t]['view'] else 'table', 'description': page.get('description', ''), 'usage': page.get('usage_notes', ''),
-            'joins': [r.replace('`', '') for r in page.get('relationships', []) if not r.rstrip().endswith('[foreign key]')],
+            'joins': [r.replace('`', '') for r in page.get('relationships', []) if not is_fk_line(r)],
             'primary_key': pk(live[t]),
             'columns': [{'name': c, 'type': col['raw_type'], 'nullable': col['null'] == 'yes', 'primary_key': bool(col['pk']),
                          # fail closed: only a blank PII cell means not personal data (even "no" or TODO counts); a column with no page row counts as PII
                          'pii': (cells[c]['pii'].strip('* ') or None) if c in cells else 'TODO',
                          'description': cells.get(c, {}).get('description', '')} for c, col in live[t]['cols'].items()],
-            'foreign_keys': sorted(fks, key=lambda f: (f['references'], f['columns']))}
+            'foreign_keys': foreign_keys(live, t)}
     pii = sorted(f'{t}.{c["name"]}' for t, v in tables.items() for c in v['columns'] if c['pii'])
     body = {'conventions': CONVENTIONS, 'tables': tables, 'pii_columns': pii}
     h = hashlib.sha256((json.dumps(body, sort_keys=True, ensure_ascii=False) + sql).encode()).hexdigest()[:16]
@@ -147,9 +162,15 @@ def documented(skill_dir):
 
 
 def diff(live, docs):
-    """what differs between D1 and the pages: new / gone tables, and per (table, column) added / removed / retyped / renulled"""
-    d = {'new': sorted(live.keys() - docs.keys()), 'gone': sorted(docs.keys() - live.keys()), 'added': [], 'removed': [], 'retyped': [], 'renulled': []}
+    """what differs between D1 and the pages: new / gone tables, per (table, column) added / removed / retyped / renulled,
+    and per (table, '[foreign key]' line) fk_added / fk_removed (spacing ignored, so a hand-spaced line still counts)"""
+    d = {'new': sorted(live.keys() - docs.keys()), 'gone': sorted(docs.keys() - live.keys()), 'added': [], 'removed': [], 'retyped': [], 'renulled': [],
+         'fk_added': [], 'fk_removed': []}
     for t in sorted(live.keys() & docs.keys()):
+        squeeze = lambda x: ' '.join(x.split())
+        want, have = fk_lines(live, t), [r.rstrip() for r in docs[t]['relationships'] if is_fk_line(r)]
+        d['fk_added'] += [(t, x) for x in want if squeeze(x) not in map(squeeze, have)]
+        d['fk_removed'] += [(t, x) for x in have if squeeze(x) not in map(squeeze, want)]
         cols, page = live[t]['cols'], {c['name']: c for c in docs[t]['columns']}
         d['added'] += [(t, c) for c in cols if c not in page]
         d['removed'] += [(t, c) for c in page if c not in cols]
@@ -193,6 +214,8 @@ def cmd_check(args):
                 ('Columns on the page but not in D1', [f'{t}.{c}' for t, c in d['removed']]),
                 ('Column type changed (page -> D1)', [f'{t}.{c}: {a} -> {b}' for t, c, a, b in d['retyped']]),
                 ('Column null changed (page -> D1)', [f'{t}.{c}: {a} -> {b}' for t, c, a, b in d['renulled']]),
+                ('Foreign keys in D1 but not on the page', [x for _, x in d['fk_added']]),
+                ('Foreign key lines on the page but not in D1', [x for _, x in d['fk_removed']]),
                 ('Catalog page with no index line', unindexed), ('Index line pointing to no page', dead),
                 ('TODO left (fill in by hand)', todos(args.skill_dir)),
                 ('Generated file differs from what update writes', stale_generated(args, live, docs))]
@@ -206,10 +229,11 @@ def cmd_check(args):
 def row(name, col): return f"| `{name}` | {col['type']} | {col['null']} | TODO | TODO |\n"
 
 
-def new_page(t, table):
-    keys = ', '.join(pk(table))
+def new_page(t, live):
+    table, keys, fks = live[t], ', '.join(pk(live[t])), ''.join(f'- {x}\n' for x in fk_lines(live, t))
+    rel = f'**Relationships:**\n{fks}\n' if fks else ''
     return (f"# {t}{' (view)' if table['view'] else ''}\n\nTODO\n\n**One row per:** {f'`{keys}`' if keys else 'TODO'}\n\n"
-            f'**Usage notes:** TODO\n\n{HEADER}\n|---|---|---|---|---|\n' + ''.join(row(c, col) for c, col in table['cols'].items()))
+            f'**Usage notes:** TODO\n\n{rel}{HEADER}\n|---|---|---|---|---|\n' + ''.join(row(c, col) for c, col in table['cols'].items()))
 
 
 def edit_page(path, cols, page_cols):
@@ -228,6 +252,22 @@ def edit_page(path, cols, page_cols):
     new = [row(c, col) for c, col in cols.items() if c not in page_cols]
     if new and not lines[end - 1].endswith('\n'): lines[end - 1] += '\n'
     lines[end:end] = new
+    write(path, ''.join(lines))
+
+
+def add_relationships(path, items):
+    """append '- item' lines to the end of the Relationships list, creating the section above the column table if needed; every other byte stays"""
+    lines = read(path).splitlines(keepends=True)
+    new = [f'- {x}\n' for x in items]
+    h = next((i for i, l in enumerate(lines) if l.startswith('**Relationships:**')), None)
+    if h is None:
+        i = next(i for i, l in enumerate(lines) if l.rstrip('\r\n') == HEADER)
+        lines[i:i] = ['**Relationships:**\n', *new, '\n']
+    else:
+        i = h + 1
+        while i < len(lines) and lines[i].startswith('- '): i += 1
+        if not lines[i - 1].endswith('\n'): lines[i - 1] += '\n'
+        lines[i:i] = new
     write(path, ''.join(lines))
 
 
@@ -261,10 +301,12 @@ def cmd_update(args):
     for t in d['new']:
         path = os.path.join(cat, (t[len(PREFIX):] if t.startswith(PREFIX) else t) + '.md')
         if os.path.exists(path): raise d1.Fail(f'{path} exists but is not the page for {t}', 2)
-        write(path, new_page(t, live[t])); changed.append(f'new page catalog/{os.path.basename(path)} for {t}')
+        write(path, new_page(t, live)); changed.append(f'new page catalog/{os.path.basename(path)} for {t}')
     touched = sorted({x[0] for k in ('added', 'retyped', 'renulled') for x in d[k]})
     for t in touched: edit_page(docs[t]['path'], live[t]['cols'], {c['name'] for c in docs[t]['columns']})
     changed += [f'new column {t}.{c}' for t, c in d['added']]
+    for t in sorted({t for t, _ in d['fk_added']}): add_relationships(docs[t]['path'], [x for u, x in d['fk_added'] if u == t])
+    changed += [f'new foreign key line {x}' for _, x in d['fk_added']]
     changed += [f'type {t}.{c}: {a} -> {b}' for t, c, a, b in d['retyped']] + [f'null {t}.{c}: {a} -> {b}' for t, c, a, b in d['renulled']]
     unindexed, _ = index_problems(args.skill_dir)
     if unindexed:
@@ -280,6 +322,7 @@ def cmd_update(args):
         if not os.path.exists(p) or read(p) != text: write(p, text); changed.append(f'regenerated {name}')
     _, dead = index_problems(args.skill_dir)
     person = ([f'delete page for {t} (gone from D1)' for t in d['gone']] + [f'delete row {t}.{c} (gone from D1)' for t, c in d['removed']]
+              + [f"delete line {x} from catalog/{os.path.basename(docs[t]['path'])} (foreign key gone from D1)" for t, x in d['fk_removed']]
               + [f'remove index line for {f} (no such page)' for f in dead] + [f'fill TODOs in {x}' for x in todos(args.skill_dir)])
     print('Changed:\n' + ''.join(f'  {x}\n' for x in changed) if changed else 'Nothing to change.\n')
     if person: print('Needs a person:\n' + ''.join(f'  {x}\n' for x in person) + 'Then run: python3 scripts/sync_schema.py update, then check')

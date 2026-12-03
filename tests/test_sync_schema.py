@@ -181,6 +181,77 @@ class Update(Base):
         self.assertIn('Index line pointing to no page:\n  gone.md\n', out)
 
 
+class ForeignKeys(Base):
+    """foreign keys in D1 <-> '[foreign key]' lines under **Relationships:** on the pages"""
+    ROOM_FK = 'CREATE TABLE ht_gold_property (property_id TEXT PRIMARY KEY);' \
+              'DROP TABLE ht_gold_room; CREATE TABLE ht_gold_room (property_id TEXT NOT NULL REFERENCES ht_gold_property, room_number TEXT NOT NULL, PRIMARY KEY (property_id, room_number));' \
+              'CREATE INDEX ht_gold_room_by_number ON ht_gold_room (room_number);'
+    ROOM_LINE = '- `ht_gold_room` (property_id) -> `ht_gold_property` (property_id) [foreign key]\n'
+
+    def test_missing_foreign_key_line_fails_check(self):
+        self.sql(self.ROOM_FK)
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn('Foreign keys in D1 but not on the page:\n  ' + self.ROOM_LINE[2:], out)
+
+    def test_update_creates_relationships_section_and_nothing_else_changes(self):
+        before = self.page('room.md')
+        self.sql(self.ROOM_FK)
+        code, out = self.update()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.page('room.md'), before.replace('| Column', '**Relationships:**\n' + self.ROOM_LINE + '\n| Column'))
+        self.assertIn('new foreign key line ' + self.ROOM_LINE[2:], out)
+
+    def test_existing_section_gets_line_appended_and_multi_column_order_kept(self):
+        path = os.path.join(self.skill, 'catalog', 'room.md')
+        hand = '**Relationships:**\n' + self.ROOM_LINE + '- `ht_gold_build` ON (id)  - hand note\n\n'
+        text = self.page('room.md').replace('| Column', hand + '| Column')
+        with open(path, 'w', encoding='utf-8') as f: f.write(text)
+        before = self.page('room.md')
+        self.sql(self.ROOM_FK.replace('room_number))', 'room_number), FOREIGN KEY (room_number, property_id) REFERENCES ht_gold_slot)')
+                 + 'CREATE TABLE ht_gold_slot (room_number TEXT, property_id TEXT, PRIMARY KEY (room_number, property_id));')
+        code, out = self.update()
+        self.assertEqual(code, 0, out)
+        slot = '- `ht_gold_room` (room_number, property_id) -> `ht_gold_slot` (room_number, property_id) [foreign key]\n'
+        self.assertEqual(self.page('room.md'), before.replace('hand note\n', 'hand note\n' + slot))
+
+    def test_hand_spaced_foreign_key_line_still_matches(self):
+        path = os.path.join(self.skill, 'catalog', 'room.md')
+        text = self.page('room.md').replace('| Column', '**Relationships:**\n' + self.ROOM_LINE.replace(' -> ', '  ->  ') + '\n| Column')
+        with open(path, 'w', encoding='utf-8') as f: f.write(text)
+        self.sql(self.ROOM_FK)
+        code, out = self.check()
+        self.assertNotIn('Foreign key', out)
+        before = self.page('room.md'); self.update()
+        self.assertEqual(self.page('room.md'), before)
+
+    def test_dropped_foreign_key_fails_check_and_update_only_reports_it(self):
+        self.sql(self.ROOM_FK); self.update()
+        self.sql('DROP INDEX ht_gold_room_by_number; DROP TABLE ht_gold_room;'
+                 'CREATE TABLE ht_gold_room (property_id TEXT NOT NULL, room_number TEXT NOT NULL, PRIMARY KEY (property_id, room_number));'
+                 'CREATE INDEX ht_gold_room_by_number ON ht_gold_room (room_number);')
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn('Foreign key lines on the page but not in D1:\n  ' + self.ROOM_LINE[2:], out)
+        before = snapshot(os.path.join(self.skill, 'catalog'))
+        code, out = self.update()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(snapshot(os.path.join(self.skill, 'catalog')), before)
+        self.assertIn('delete line ' + self.ROOM_LINE[2:-1] + ' from catalog/room.md (foreign key gone from D1)', out)
+
+    def test_new_table_page_lists_its_foreign_keys_and_second_update_changes_nothing(self):
+        self.sql('CREATE TABLE ht_gold_guest (property_id TEXT, room_number TEXT, guest_id TEXT PRIMARY KEY,'
+                 ' FOREIGN KEY (property_id, room_number) REFERENCES ht_gold_room);')
+        self.assertEqual(self.update()[0], 0)
+        self.assertIn('**Usage notes:** TODO\n\n**Relationships:**\n'
+                      '- `ht_gold_guest` (property_id, room_number) -> `ht_gold_room` (property_id, room_number) [foreign key]\n\n| Column', self.page('guest.md'))
+        self.assertNotIn('Relationships', self.page('build.md'))
+        before = snapshot(self.skill)
+        code, out = self.update()
+        self.assertEqual((code, snapshot(self.skill)), (0, before), out)
+        self.assertIn('Nothing to change', out)
+
+
 class Generated(Base):
     """update writes columns.json and gold.sql from D1 (structure) + pages (meaning); check fails when they drift"""
     def gen(self, name): return open(os.path.join(self.skill, name), encoding='utf-8').read()
