@@ -55,7 +55,7 @@ Before pushing: `claude plugin validate .`
 - **Every day** at 08:00 Bangkok: `check` against live D1. When it fails, it posts the differences, the fix command and a link to the run to Discord. When the check could not run (expired token, Cloudflare down, missing secret), it posts a different message. Nothing is posted when all is OK.
 - **By hand:** Actions tab > query-warehouse check > Run workflow (or `gh workflow run query-warehouse.yml`).
 
-Secrets to add (repo Settings > Secrets and variables > Actions):
+Secrets to add: run `scripts/setup_ci_secrets.sh` (it walks you through each one, tests them, then saves them with `gh`), or add them by hand in repo Settings > Secrets and variables > Actions. Run the script again when the token expires.
 
 | Secret | What |
 |---|---|
