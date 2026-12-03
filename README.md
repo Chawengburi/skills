@@ -39,6 +39,6 @@ python3 -m unittest discover tests      # tests, standard library only
 
 PII column on a page: leave it blank for "not personal data", write `**yes**` for personal data. Anything that isn't blank, including `TODO`, counts as personal data, so `d1_query.py --mask-pii` hides it.
 
-`update` never deletes. When a table or column is gone from D1, it lists it under "Needs a person". Delete the page or the row yourself, then run `update` and `check`.
+`update` never deletes. When a table, column or foreign key is gone from D1, it lists it under "Needs a person". Delete the page, row or `[foreign key]` line yourself, then run `update` and `check`. New foreign keys are added for you as `[foreign key]` lines under **Relationships:**.
 
 Before pushing: `claude plugin validate .`
