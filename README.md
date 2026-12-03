@@ -10,10 +10,10 @@ Claude Code plugin with Chawengburi's skills.
 
 ```bash
 claude plugin marketplace add Chawengburi/skills
-claude plugin install chawengburi@chawengburi
+claude plugin install chawengburi@chawengburi-skills
 ```
 
-Then turn on updates: type `/plugin` in Claude Code, open **Marketplaces**, pick `chawengburi`, turn on **auto-update**. New versions then arrive by themselves.
+Then turn on updates: type `/plugin` in Claude Code, open **Marketplaces**, pick `chawengburi-skills`, turn on **auto-update**. New versions then arrive by themselves.
 
 Had the old copy installed? Remove it so Claude doesn't see the skill twice:
 

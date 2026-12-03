@@ -37,7 +37,7 @@ Done when `status` exits 0.
 1. Read `<skill>/catalog/index.md`: conventions (money, ids, snapshots), table list, join paths.
 2. Read `<skill>/catalog/<name>.md` (name without `ht_gold_`) for **every table your SQL will touch**. Each page holds that table's grain, caveats and PII flags; most wrong numbers come from skipping one.
 
-Done when you have read the page of every table in your query. `columns.json`, `gold.sql` and `gold.dbml` are the whole schema at once (large): open them only for a question that spans the whole schema.
+Done when you have read the page of every table in your query. `columns.json` and `gold.sql` are the whole schema at once (large): open them only for a question that spans the whole schema.
 
 ## Step 2 - query
 
