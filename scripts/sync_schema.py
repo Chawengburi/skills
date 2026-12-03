@@ -162,13 +162,15 @@ def documented(skill_dir):
 
 
 def diff(live, docs):
-    """what differs between D1 and the pages: new / gone tables, and per (table, column) added / removed / retyped / renulled"""
+    """what differs between D1 and the pages: new / gone tables, per (table, column) added / removed / retyped / renulled,
+    and per (table, '[foreign key]' line) fk_added / fk_removed (spacing ignored, so a hand-spaced line still counts)"""
     d = {'new': sorted(live.keys() - docs.keys()), 'gone': sorted(docs.keys() - live.keys()), 'added': [], 'removed': [], 'retyped': [], 'renulled': [],
          'fk_added': [], 'fk_removed': []}
     for t in sorted(live.keys() & docs.keys()):
+        squeeze = lambda x: ' '.join(x.split())
         want, have = fk_lines(live, t), [r.rstrip() for r in docs[t]['relationships'] if is_fk_line(r)]
-        d['fk_added'] += [(t, x) for x in want if x not in have]
-        d['fk_removed'] += [(t, x) for x in have if x not in want]
+        d['fk_added'] += [(t, x) for x in want if squeeze(x) not in map(squeeze, have)]
+        d['fk_removed'] += [(t, x) for x in have if squeeze(x) not in map(squeeze, want)]
         cols, page = live[t]['cols'], {c['name']: c for c in docs[t]['columns']}
         d['added'] += [(t, c) for c in cols if c not in page]
         d['removed'] += [(t, c) for c in page if c not in cols]

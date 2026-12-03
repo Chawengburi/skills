@@ -215,6 +215,16 @@ class ForeignKeys(Base):
         slot = '- `ht_gold_room` (room_number, property_id) -> `ht_gold_slot` (room_number, property_id) [foreign key]\n'
         self.assertEqual(self.page('room.md'), before.replace('hand note\n', 'hand note\n' + slot))
 
+    def test_hand_spaced_foreign_key_line_still_matches(self):
+        path = os.path.join(self.skill, 'catalog', 'room.md')
+        text = self.page('room.md').replace('| Column', '**Relationships:**\n' + self.ROOM_LINE.replace(' -> ', '  ->  ') + '\n| Column')
+        with open(path, 'w', encoding='utf-8') as f: f.write(text)
+        self.sql(self.ROOM_FK)
+        code, out = self.check()
+        self.assertNotIn('Foreign key', out)
+        before = self.page('room.md'); self.update()
+        self.assertEqual(self.page('room.md'), before)
+
     def test_dropped_foreign_key_fails_check_and_update_only_reports_it(self):
         self.sql(self.ROOM_FK); self.update()
         self.sql('DROP INDEX ht_gold_room_by_number; DROP TABLE ht_gold_room;'
