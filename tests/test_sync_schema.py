@@ -1,12 +1,12 @@
 """End-to-end tests for scripts/sync_schema.py: build a SQLite database from test DDL, copy a test skill folder, run the real command."""
-import contextlib, glob, http.server, json, os, shutil, threading, sqlite3, subprocess, sys, tempfile, unittest
+import contextlib, pathlib, glob, http.server, json, os, shutil, threading, sqlite3, subprocess, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, '..', 'scripts', 'sync_schema.py')
 FIXTURES = os.path.join(HERE, 'fixtures')
 
 
-class Check(unittest.TestCase):
+class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, self.tmp)
         self.skill = os.path.join(self.tmp, 'skill'); shutil.copytree(os.path.join(FIXTURES, 'skill'), self.skill)
@@ -16,11 +16,17 @@ class Check(unittest.TestCase):
     def sql(self, s):
         with contextlib.closing(sqlite3.connect(self.db)) as c: c.executescript(s)
 
-    def check(self, *args, env=None):
-        r = subprocess.run([sys.executable, SCRIPT, 'check', '--sqlite', self.db, '--skill-dir', self.skill, *args],
-                           capture_output=True, text=True, env={**os.environ, **(env or {})})
+    def run_cmd(self, cmd):
+        r = subprocess.run([sys.executable, SCRIPT, cmd, '--sqlite', self.db, '--skill-dir', self.skill], capture_output=True, text=True)
         return r.returncode, r.stdout + r.stderr
 
+    def check(self): return self.run_cmd('check')
+    def update(self): return self.run_cmd('update')
+
+    def page(self, name): return open(os.path.join(self.skill, 'catalog', name), encoding='utf-8').read()
+
+
+class Check(Base):
     def test_in_sync_passes(self):
         code, out = self.check()
         self.assertEqual(code, 0, out)
@@ -62,6 +68,12 @@ class Check(unittest.TestCase):
         self.assertIn('Column type changed (page -> D1):\n  ht_gold_build.id: integer -> text\n', out)
         for other in ('Columns in D1 but not on the page', 'Columns on the page but not in D1'): self.assertNotIn(other, out)
 
+    def test_null_change_is_reported_by_check(self):
+        self.sql('DROP TABLE ht_gold_build; CREATE TABLE ht_gold_build (id INTEGER PRIMARY KEY, built_at TEXT);')
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn('Column null changed (page -> D1):\n  ht_gold_build.built_at: no -> yes\n', out)
+
     def test_current_catalog_pages_parse(self):
         """the real skill folder: check may report drift, but must not fail to read a page"""
         shutil.rmtree(self.skill); shutil.copytree(os.path.join(HERE, '..', 'skills', 'query-warehouse'), self.skill)
@@ -81,6 +93,87 @@ class Check(unittest.TestCase):
         before = snapshot(self.skill)
         self.assertEqual(self.check()[0], 1)
         self.assertEqual(snapshot(self.skill), before)
+
+
+class Update(Base):
+    def test_new_table_gets_todo_page_and_index_line_then_check_passes_once_filled(self):
+        self.sql('CREATE TABLE ht_gold_guest (property_id TEXT NOT NULL, guest_key TEXT NOT NULL, email TEXT, PRIMARY KEY (property_id, guest_key));')
+        code, out = self.update()
+        self.assertEqual(code, 0, out)
+        self.assertIn('catalog/guest.md', out)
+        self.assertEqual(self.page('guest.md'), (
+            '# ht_gold_guest\n\nTODO\n\n**One row per:** `property_id, guest_key`\n\n**Usage notes:** TODO\n\n'
+            '| Column | Type | Null | PII | Description |\n|---|---|---|---|---|\n'
+            '| `property_id` | text | no | TODO | TODO |\n| `guest_key` | text | no | TODO | TODO |\n| `email` | text | yes | TODO | TODO |\n'))
+        self.assertIn('### New tables (sort me)\n\n- [`ht_gold_guest`](./guest.md) - TODO\n', self.page('index.md'))
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn('TODO left', out)
+        self.assertIn('catalog/guest.md', out)
+        for name in ('guest.md', 'index.md'):
+            text = self.page(name).replace('TODO', 'Guests.')
+            with open(os.path.join(self.skill, 'catalog', name), 'w', encoding='utf-8') as f: f.write(text)
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+
+    def test_new_view_page_has_view_title_and_no_key(self):
+        self.sql('CREATE VIEW ht_gold_room_total AS SELECT count(*) AS n FROM ht_gold_room;')
+        self.assertEqual(self.update()[0], 0)
+        page = self.page('room_total.md')
+        self.assertTrue(page.startswith('# ht_gold_room_total (view)\n'))
+        self.assertIn('**One row per:** TODO\n', page)
+        self.assertIn('- [`ht_gold_room_total`](./room_total.md) (view) - TODO\n', self.page('index.md'))
+
+    def test_new_column_appends_todo_row_and_nothing_else_changes(self):
+        before = self.page('room.md')
+        self.sql('ALTER TABLE ht_gold_room ADD COLUMN floor INTEGER;')
+        code, out = self.update()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.page('room.md'), before + '| `floor` | integer | yes | TODO | TODO |\n')
+        self.assertIn('ht_gold_room.floor', out)
+
+    def test_changed_type_and_null_refresh_cells_only(self):
+        before = self.page('build.md')
+        self.sql('DROP TABLE ht_gold_build; CREATE TABLE ht_gold_build (id TEXT PRIMARY KEY, built_at TEXT);')
+        self.assertEqual(self.check()[0], 1)
+        code, out = self.update()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.page('build.md'), before.replace('| `id` | integer | no |', '| `id` | text | no |')
+                         .replace('| `built_at` | text | no |', '| `built_at` | text | yes |'))
+        self.assertEqual(self.check(), (0, 'OK: 3 Gold tables, all documented.\n'))
+
+    def test_removed_table_and_column_are_reported_not_deleted(self):
+        self.sql('DROP VIEW ht_gold_room_count; ALTER TABLE ht_gold_build DROP COLUMN built_at;')
+        before = snapshot(self.skill)
+        code, out = self.update()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(snapshot(self.skill), before)
+        self.assertIn('ht_gold_room_count', out)
+        self.assertIn('ht_gold_build.built_at', out)
+        self.assertEqual(self.check()[0], 1)
+
+    def test_second_update_changes_nothing(self):
+        self.sql('CREATE TABLE ht_gold_guest (id TEXT PRIMARY KEY); ALTER TABLE ht_gold_room ADD COLUMN floor INTEGER;')
+        self.update()
+        before = snapshot(self.skill)
+        code, out = self.update()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(snapshot(self.skill), before)
+        self.assertIn('Nothing to change', out)
+
+    def test_in_sync_update_changes_nothing(self):
+        before = snapshot(self.skill)
+        self.assertEqual(self.update()[0], 0)
+        self.assertEqual(snapshot(self.skill), before)
+
+    def test_page_without_index_line_and_dead_index_line_fail_check(self):
+        idx = os.path.join(self.skill, 'catalog', 'index.md')
+        text = self.page('index.md').replace('- [`ht_gold_room`](./room.md) - One row per room.\n', '- [`ht_gold_gone`](./gone.md) - Gone.\n')
+        with open(idx, 'w', encoding='utf-8') as f: f.write(text)
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn('Catalog page with no index line:\n  room.md\n', out)
+        self.assertIn('Index line pointing to no page:\n  gone.md\n', out)
 
 
 class CouldNotRun(unittest.TestCase):
@@ -115,7 +208,7 @@ class CouldNotRun(unittest.TestCase):
 
 
 def snapshot(folder):
-    return {p: open(p, 'rb').read() for p in glob.glob(os.path.join(folder, '**', '*'), recursive=True) if os.path.isfile(p)}
+    return {p: pathlib.Path(p).read_bytes() for p in glob.glob(os.path.join(folder, '**', '*'), recursive=True) if os.path.isfile(p)}
 
 
 @contextlib.contextmanager
