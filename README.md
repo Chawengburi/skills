@@ -42,3 +42,28 @@ PII column on a page: leave it blank for "not personal data", write `**yes**` fo
 `update` never deletes. When a table, column or foreign key is gone from D1, it lists it under "Needs a person". Delete the page, row or `[foreign key]` line yourself, then run `update` and `check`. New foreign keys are added for you as `[foreign key]` lines under **Relationships:**.
 
 Before pushing: `claude plugin validate .`
+
+### The flow, and the GitHub Action
+
+1. Edit the catalog pages here.
+2. `update`, fill in the `TODO`s, `update` again, `check` (must print OK).
+3. Open a PR.
+
+`.github/workflows/query-warehouse.yml` runs only for the query-warehouse skill:
+
+- **On a PR** that touches `skills/query-warehouse/`, `scripts/sync_schema.py`, `scripts/notify_discord.py` or the workflow file: the tests (including a live D1 test), then `check` against live D1. PRs touching anything else don't run it.
+- **Every day** at 08:00 Bangkok: `check` against live D1. When it fails, it posts the differences, the fix command and a link to the run to Discord. When the check could not run (expired token, Cloudflare down, missing secret), it posts a different message. Nothing is posted when all is OK.
+- **By hand:** Actions tab > query-warehouse check > Run workflow (or `gh workflow run query-warehouse.yml`).
+
+Secrets to add (repo Settings > Secrets and variables > Actions):
+
+| Secret | What |
+|---|---|
+| `D1_READ_TOKEN` | Cloudflare API token with D1 Read |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account id |
+| `D1_DATABASE` | D1 database name |
+| `DISCORD_WEBHOOK_URL` | Discord channel webhook URL |
+
+Without the first three, the live D1 test is skipped and `check` fails with "missing secret". To run the live test locally, set them as `DATA_WAREHOUSE_D1_TOKEN`, `DATA_WAREHOUSE_ACCOUNT_ID` and `DATA_WAREHOUSE_DATABASE`.
+
+GitHub turns off scheduled runs after 60 days with no commits on a public repo. If the daily alert has gone quiet, check the Actions tab and turn it back on.

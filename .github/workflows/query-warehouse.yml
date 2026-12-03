@@ -1,0 +1,57 @@
+# Keeps the query-warehouse skill in sync with live D1.
+# PRs touching the skill (or its scripts / this file): tests, then check. Daily: check, and post to Discord only when it fails.
+name: query-warehouse check
+
+on:
+  pull_request:
+    paths:
+      - 'skills/query-warehouse/**'
+      - 'scripts/sync_schema.py'
+      - 'scripts/notify_discord.py'
+      - '.github/workflows/query-warehouse.yml'
+  schedule:
+    - cron: '0 1 * * *'  # 08:00 Bangkok
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:  # secrets only ever go in env, never on a command line
+      DATA_WAREHOUSE_D1_TOKEN: ${{ secrets.D1_READ_TOKEN }}
+      DATA_WAREHOUSE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      DATA_WAREHOUSE_DATABASE: ${{ secrets.D1_DATABASE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Tests (includes the live D1 test)
+        if: github.event_name != 'schedule'
+        run: python3 -m unittest discover -v tests
+
+      - name: Check against live D1
+        id: check
+        run: |
+          set +e
+          if [ -z "$DATA_WAREHOUSE_D1_TOKEN" ] || [ -z "$DATA_WAREHOUSE_ACCOUNT_ID" ] || [ -z "$DATA_WAREHOUSE_DATABASE" ]; then
+            echo 'ERROR: missing secret - add D1_READ_TOKEN, CLOUDFLARE_ACCOUNT_ID and D1_DATABASE in the repo settings' > check.txt
+            code=3
+          else
+            python3 skills/query-warehouse/scripts/d1_query.py login --database "$DATA_WAREHOUSE_DATABASE" > check.txt 2>&1 \
+              && python3 scripts/sync_schema.py check > check.txt 2>&1
+            code=$?
+          fi
+          cat check.txt
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit $code
+
+      - name: Post to Discord
+        if: failure() && github.event_name == 'schedule' && steps.check.outputs.code != ''
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 scripts/notify_discord.py "${{ steps.check.outputs.code }}" check.txt
