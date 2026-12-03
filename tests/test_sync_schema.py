@@ -40,6 +40,35 @@ class Check(unittest.TestCase):
         self.assertIn('Catalog page but not in D1:\n  ht_gold_room_count\n', out)
         self.assertNotIn('no catalog page', out)
 
+    def test_new_column_is_reported(self):
+        self.sql('ALTER TABLE ht_gold_room ADD COLUMN floor INTEGER;')
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn('Columns in D1 but not on the page:\n  ht_gold_room.floor\n', out)
+        self.assertIn('python3 scripts/sync_schema.py update', out)
+        for other in ('Columns on the page but not in D1', 'type changed'): self.assertNotIn(other, out)
+
+    def test_removed_column_is_reported(self):
+        self.sql('ALTER TABLE ht_gold_build DROP COLUMN built_at;')
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn('Columns on the page but not in D1:\n  ht_gold_build.built_at\n', out)
+        for other in ('Columns in D1 but not on the page', 'type changed'): self.assertNotIn(other, out)
+
+    def test_retyped_column_is_reported(self):
+        self.sql('DROP TABLE ht_gold_build; CREATE TABLE ht_gold_build (id TEXT PRIMARY KEY, built_at TEXT NOT NULL);')
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn('Column type changed (page -> D1):\n  ht_gold_build.id: integer -> text\n', out)
+        for other in ('Columns in D1 but not on the page', 'Columns on the page but not in D1'): self.assertNotIn(other, out)
+
+    def test_current_catalog_pages_parse(self):
+        """the real skill folder: check may report drift, but must not fail to read a page"""
+        shutil.rmtree(self.skill); shutil.copytree(os.path.join(HERE, '..', 'skills', 'query-warehouse'), self.skill)
+        code, out = self.check()
+        self.assertIn(code, (0, 1), out)
+        self.assertNotIn('ERROR', out)
+
     def test_out_of_scope_objects_are_never_reported(self):
         self.sql('CREATE TABLE fs_gold_menu (id INTEGER); CREATE TABLE ht_gold_w_guest (id TEXT); CREATE TABLE fs_gold_w_menu (id INTEGER);'
                  'CREATE TABLE ht_silver_guest (id TEXT); CREATE VIEW fs_gold_sales AS SELECT 1 AS x;')
