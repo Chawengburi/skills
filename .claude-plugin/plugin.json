@@ -4,5 +4,5 @@
   "description": "Chawengburi skills: ask questions about hotel and restaurant data.",
   "author": { "name": "Chawengburi" },
   "repository": "https://github.com/Chawengburi/skills",
-  "skills": ["./skills/warehouse/query-warehouse"]
+  "skills": ["./skills/query-warehouse"]
 }
