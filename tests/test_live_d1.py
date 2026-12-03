@@ -1,5 +1,6 @@
 """Live D1: the connection works and the scope rule holds on real data. Skipped unless the CI secrets are set as env vars.
-Does not assert on the exact schema; `sync_schema.py check` does that."""
+Does not assert on the exact schema; `sync_schema.py check` does that.
+Runs in-process, unlike the other tests: it needs the raw D1 names next to what d1_tables keeps, and no credentials file."""
 import os, sys, unittest
 from unittest import mock
 
@@ -14,6 +15,7 @@ ENV = ('DATA_WAREHOUSE_D1_TOKEN', 'DATA_WAREHOUSE_ACCOUNT_ID', 'DATA_WAREHOUSE_D
 class LiveD1(unittest.TestCase):
     def test_connects_and_scope_rule_holds(self):
         token, account = os.environ['DATA_WAREHOUSE_D1_TOKEN'].strip(), os.environ['DATA_WAREHOUSE_ACCOUNT_ID'].strip()
+        # ponytail: first 100 databases only, same as d1_query.py login
         r = d1.call('GET', f'/accounts/{account}/d1/database?per_page=100', token)
         self.assertTrue(r.get('success'), d1.errmsg(r))
         ids = [x['uuid'] for x in r['result'] if x['name'] == os.environ['DATA_WAREHOUSE_DATABASE'].strip()]
@@ -21,9 +23,12 @@ class LiveD1(unittest.TestCase):
         # the credentials file is not needed: hand d1_tables the connection directly
         with mock.patch.object(d1, 'connect', return_value=(token, account, ids[0])):
             live = sync_schema.d1_tables(mock.Mock(sqlite=None, alias='hoteltime'))
+        raw = [x['name'] for x in d1.run_sql(token, account, ids[0], "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name LIKE '%gold%'")]
         self.assertIn('ht_gold_build', live)
         self.assertTrue(any(t != 'ht_gold_build' for t in live), 'no in-scope table besides ht_gold_build')
         self.assertEqual([t for t in live if t.startswith('fs_gold_') or '_gold_w_' in t], [])
+        # every raw Gold name the scope rule accepts comes back, and nothing else
+        self.assertEqual(sorted(live), sorted(n for n in raw if sync_schema.IN_SCOPE.match(n)))
 
 
 if __name__ == '__main__': unittest.main()

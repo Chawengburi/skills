@@ -346,17 +346,22 @@ class CouldNotRun(unittest.TestCase):
         self.login()
         with fake_cloudflare(400, 7500) as api: self.assertEqual(self.check(api), 5)
 
+    def test_html_error_page_exits_5_not_1(self):
+        """Cloudflare's edge can answer 200 with an HTML page; that is 'could not run', never 'differences'"""
+        self.login()
+        with fake_cloudflare(200, 0, b'<html>Cloudflare is down</html>') as api: self.assertEqual(self.check(api), 5)
+
 
 def snapshot(folder):
     return {p: pathlib.Path(p).read_bytes() for p in glob.glob(os.path.join(folder, '**', '*'), recursive=True) if os.path.isfile(p)}
 
 
 @contextlib.contextmanager
-def fake_cloudflare(status, cf_code):
-    """local HTTP server answering every request with a Cloudflare-style error"""
+def fake_cloudflare(status, cf_code, raw=None):
+    """local HTTP server answering every request with a Cloudflare-style error (or the raw bytes given)"""
     class H(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
-            body = json.dumps({'success': False, 'errors': [{'code': cf_code, 'message': 'nope'}]}).encode()
+            body = raw or json.dumps({'success': False, 'errors': [{'code': cf_code, 'message': 'nope'}]}).encode()
             self.send_response(status); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
         def log_message(self, *a): pass
     srv = http.server.HTTPServer(('127.0.0.1', 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()

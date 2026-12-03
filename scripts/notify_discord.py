@@ -9,7 +9,7 @@ import json, os, sys, urllib.error, urllib.request
 
 LIMIT = 2000  # Discord's limit for one message
 FIX = 'Fix: `python3 scripts/sync_schema.py update`, fill in the TODOs, run `update` again, then `check`, and open a PR.'
-WHY = {2: 'bad usage or missing secret', 3: 'no credentials (missing secret?)', 4: 'token rejected (expired or revoked?)', 5: 'Cloudflare / network error'}
+WHY = {2: 'bad usage', 3: 'no credentials (missing secret?)', 4: 'token rejected (expired or revoked?)', 5: 'Cloudflare / network error'}
 
 
 def message(code, output, run_url):
@@ -29,6 +29,7 @@ def message(code, output, run_url):
 
 
 def main(argv):
+    if len(argv) != 3 or not argv[1].isdigit(): print('usage: notify_discord.py <check exit code> <output file>', file=sys.stderr); return 2
     code, output = int(argv[1]), open(argv[2], encoding='utf-8').read()
     if code == 0: return 0
     url = os.environ.get('DISCORD_WEBHOOK_URL', '').strip()

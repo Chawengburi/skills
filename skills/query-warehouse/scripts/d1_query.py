@@ -93,7 +93,7 @@ def call(method, path, token, body=None):
             if e.code in (429, 500, 502, 503, 504) and attempt < 3: time.sleep(2 ** attempt); continue
             try: return json.load(e)
             except Exception: return {'success': False, 'errors': [{'message': f'HTTP {e.code}'}], '_http': e.code}
-        except (urllib.error.URLError, TimeoutError) as e:
+        except (OSError, ValueError) as e:  # network errors, dropped connections, and non-JSON pages (Cloudflare's HTML error page)
             if attempt < 3: time.sleep(2 ** attempt); continue
             raise Fail(f'cannot reach Cloudflare: {e}', 5)
 
