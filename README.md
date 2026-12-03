@@ -23,6 +23,6 @@ rm -rf ~/.claude/skills/hoteltime-data
 
 ## Maintainers
 
-`skills/query-warehouse/` is copied from the `hoteltime-schema` repo. Don't edit it here: change it there, run `tools/publish_skill.sh` here (pass the hoteltime-schema path if it is not at `../hoteltime-schema`), then commit and push this repo. Every push is a new version.
+`skills/query-warehouse/` is maintained here (it used to be copied from `hoteltime-schema`, whose `tools/gen_warehouse.py` is now deprecated). Edit it here, then commit and push. Every push is a new version.
 
 Before pushing: `claude plugin validate .`
