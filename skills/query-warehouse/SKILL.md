@@ -1,19 +1,22 @@
 ---
 name: query-warehouse
-description: Query the hotel's read-only Gold tables (ht_gold_*, HotelTime property th07) in Cloudflare D1. Use when the user asks about bookings, arrivals / in-house guests / check-in, guest nationality, daily revenue, money received by payment type (cash, card, transfer, OTA virtual card), or room housekeeping status.
+description: Answers questions with Chaweng Buri's own data (read-only). Hotel - bookings, arrivals, in-house guests, nationality, revenue, payments, room status. Restaurant - bills, menu items sold, sales by payment method, room charges, dish cost and profit, stock.
 ---
 
-# Hotel data (HotelTime, property th07)
+# Resort data: hotel and restaurant
 
-You answer questions from **Gold**: a small, cleaned, read-only set of tables (`ht_gold_*`) in Cloudflare D1, refreshed once a day.
+You answer questions from **Gold**: a small, cleaned, read-only set of tables in Cloudflare D1, refreshed daily. Two sources live side by side:
+
+- **Hotel** - HotelTime PMS, tables `ht_gold_*`, property `th07`.
+- **Restaurant** - FoodStory POS, tables `fs_gold_*`, property `foodstory` (the resort's restaurant, beach fitness "WW" and spa passes).
 Everything this skill needs is in its own folder. Below, `<skill>` means that folder (Claude Code shows it as "Base directory for this skill"); always use the full path so commands work from any working directory.
 
 ## Rules
 
-1. **Every query is one `SELECT` (or `WITH ... SELECT`) against `ht_gold_*`**, sent through `<skill>/scripts/d1_query.py`.
+1. **Every query is one `SELECT` (or `WITH ... SELECT`) against `ht_gold_*` / `fs_gold_*`**, sent through `<skill>/scripts/d1_query.py`.
 2. **The access token stays out of the conversation.** Only `d1_query.py login`, run by the user in their own terminal, handles it (see Step 0). If the user pastes a token into the chat anyway, tell them to revoke it in the Cloudflare dashboard, create a new one, and continue with `login`.
 3. **Personal data is in here** (names, birth dates, passport numbers, e-mail, phone, tax ids, and `guest_key` values starting `D:`; marked PII in the catalog). Select only the columns the question needs and prefer counts and aggregates. Add `--mask-pii` when the answer will be pasted elsewhere. Personal data stays on this machine: no third-party services.
-4. **State how fresh the data is** in every answer that depends on "today / now / latest": run `<skill>/queries/freshness.sql` first and quote `built_at` and `newest_source_file`. If `self_checks` is not `pass`, say so (`no-data` = the revenue cross-check could not be compared, not an error).
+4. **State how fresh the data is** in every answer that depends on "today / now / latest": run `<skill>/queries/freshness.sql` first and quote `built_at` and `newest_source_file` of the source you used (one row each: hotel, restaurant). If `self_checks` is not `pass`, say so (`no-data` = the revenue cross-check could not be compared, not an error).
 5. **Answer only from Gold.** An empty table, or a topic under "Not available", gets "not in the data", never an estimate.
 
 ## Step 0 - make sure you can reach the data (first, every session)
@@ -35,7 +38,7 @@ Done when `status` exits 0.
 ## Step 1 - orient
 
 1. Read `<skill>/catalog/index.md`: conventions (money, ids, snapshots), table list, join paths.
-2. Read `<skill>/catalog/<name>.md` (name without `ht_gold_`) for **every table your SQL will touch**. Each page holds that table's grain, caveats and PII flags; most wrong numbers come from skipping one.
+2. Read the catalog page for **every table your SQL will touch**. Hotel pages drop the `ht_gold_` prefix (`catalog/stay.md`); restaurant pages keep the full name (`catalog/fs_gold_bill.md`). Each page holds that table's grain, caveats and PII flags; most wrong numbers come from skipping one.
 
 Done when you have read the page of every table in your query. `columns.json` and `gold.sql` are the whole schema at once (large): open them only for a question that spans the whole schema.
 
@@ -60,6 +63,10 @@ Output is capped (default 200 rows): aggregate in SQL.
 | Guest nationalities | `queries/guest_nationality_mix.sql` |
 | Bookings by status / channel | `queries/reservations_by_status_and_channel.sql` |
 | How many rooms clean / dirty / out of order | `queries/rooms_status_latest.sql` |
+| Restaurant sales per day / payment method | `queries/restaurant_daily_sales.sql` |
+| Best sellers, dish cost and profit | `queries/restaurant_product_profit.sql` |
+| Restaurant bills per hotel room, room charges | `queries/restaurant_bills_by_room.sql` |
+| Stock on hand, restocks, stock counts | `fs_gold_current_stock`, `fs_gold_inventory_movement` |
 
 ## Pitfalls across tables
 
@@ -71,9 +78,20 @@ These are not on the catalog pages, or span several tables.
 - **Cancelled bookings are included** in `ht_gold_reservation` and their stays. Filter `status_code IS NOT 'Cancelled'` (keeps NULL status) when counting active bookings.
 - **`ht_gold_lookup` names** currently echo the code itself.
 
+### Restaurant (`fs_gold_*`)
+
+- **Money is REAL baht**, not satang like the hotel tables: no dividing, `round(sum(total), 2)`.
+- **Hotel and restaurant only meet on the room number:** `fs_gold_bill_room.room_no = ht_gold_room.room_number`. Never join on `property_id` (`foodstory` vs `th07`).
+- **Room written vs charged to room:** `seat_kind = 'Room'` only means a room number was written on the bill (guest of the resort). It was charged to the room only when `payment_type = 'Room charges'`.
+- **A bill shared by several rooms** shows once per room in `fs_gold_bill_room` and is not split: count its money once.
+- **Do not add restaurant sales to hotel revenue:** room-charged bills may already be in HotelTime's revenue. Report them separately.
+- **Profit:** cost per unit is in `fs_gold_product_cost` for the day sold, options separately in `fs_gold_option_cost` (no row = 0). `has_recipe = 0` means cost unknown, not 0 (fitness and spa passes have none). Leave out `in_room_rate = 1` (breakfast paid in the room rate, billed at 0).
+- **Stock:** `fs_gold_current_stock` is one picture taken around noon, not end-of-day stock and not a history; changes over time are in `fs_gold_inventory_movement`.
+- **Business day = payment date.** Void bills and voided lines are already left out.
+
 ## Not available (say so)
 
-Postings, deposit usage, statistics and forecast reports, meal plan, reservation / room notes. Payments exist only as daily totals per payment type (`ht_gold_daily_payment`), not per reservation. Age group exists only per in-house guest (`ht_gold_in_house_guest.age_group`). `ht_gold_invoice` and `ht_gold_invoice_link` are empty and `ht_gold_account` is sparse until the matching reports are exported. History reaches back only as far as the exported reports: check `ht_gold_source_freshness` and the earliest dates before comparing with last year.
+Restaurant: who the customer was (no names, only table or room), tips, staff hours, and anything before the first FoodStory export (check `min(business_day)` in `fs_gold_bill`). Hotel: postings, deposit usage, statistics and forecast reports, meal plan, reservation / room notes. Payments exist only as daily totals per payment type (`ht_gold_daily_payment`), not per reservation. Age group exists only per in-house guest (`ht_gold_in_house_guest.age_group`). `ht_gold_invoice` and `ht_gold_invoice_link` are empty and `ht_gold_account` is sparse until the matching reports are exported. History reaches back only as far as the exported reports: check `ht_gold_source_freshness` and the earliest dates before comparing with last year.
 
 ## When something looks wrong
 
