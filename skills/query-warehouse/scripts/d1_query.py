@@ -23,7 +23,7 @@ CRED = os.path.join(HOME, 'credentials.json')
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL_ALIAS = 'hoteltime'    # the data source whose columns.json sits next to this copy of the script
 FORBIDDEN = re.compile(r'\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|truncate)\b|\breplace\s+into\b', re.I)
-INTERNAL = re.compile(r'\b(sqlite_\w+|hoteltime_(?!stay_id\b)\w+|ht_pipeline_\w+|ht_gold_w_\w+)\b', re.I)   # hoteltime_stay_id is a real column of ht_gold_stay
+INTERNAL = re.compile(r'\b(sqlite_\w+|hoteltime_(?!stay_id\b)\w+|(?:ht|fs)_pipeline_\w+|(?:ht|fs)_gold_w_\w+)\b', re.I)   # hoteltime_stay_id is a real column of ht_gold_stay
 
 
 class Fail(Exception):
@@ -57,7 +57,7 @@ def check_sql(sql):
     m = FORBIDDEN.search(s)
     if m: raise Fail(f'read-only: "{m.group(0)}" is not allowed', 2)
     m = INTERNAL.search(s)
-    if m: raise Fail(f'"{m.group(0)}" is not part of the published schema - query ht_gold_* tables only', 2)
+    if m: raise Fail(f'"{m.group(0)}" is not part of the published schema - query ht_gold_* / fs_gold_* tables only', 2)
     return strip(sql, False).strip().rstrip(';').strip()
 
 
