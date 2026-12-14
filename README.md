@@ -4,7 +4,7 @@ Claude Code plugin with Chawengburi's skills.
 
 | Skill | What it does |
 |---|---|
-| `/query-warehouse` | Answer questions about hotel data (bookings, guests, revenue, rooms) from the warehouse. |
+| `/query-warehouse` | Answer questions about hotel data (bookings, guests, revenue, rooms) and restaurant data (bills, menu sales, cost, stock) from the warehouse. |
 
 ## Install
 
