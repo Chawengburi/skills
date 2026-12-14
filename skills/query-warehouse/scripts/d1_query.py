@@ -161,6 +161,9 @@ def cmd_status(a):
     if not rows: print('Connected, but ht_gold_build is empty - the pipeline has not published data yet.'); return 0
     r = rows[0]
     print(f'Connected to "{db["name"]}". Gold built {r["built_at"]} - newest source file {r["silver_latest_as_of"]} - self-checks: {r["oracle_status"]}')
+    try: f = run_sql(token, account_id, db['id'], 'SELECT built_at, oracle_fails, oracle_checks FROM fs_gold_build ORDER BY build_id DESC LIMIT 1')
+    except Fail as e: f = None; print(f'Restaurant (FoodStory): cannot read fs_gold_build ({e}) - hotel data still works')
+    if f is not None: print(f'Restaurant (FoodStory) Gold built {f[0]["built_at"]} - self-checks: ' + ('pass' if f[0]['oracle_fails'] == 0 else f'{f[0]["oracle_fails"]} of {f[0]["oracle_checks"]} failed') if f else 'Restaurant (FoodStory): fs_gold_build is empty - not published yet')
     v = call('GET', f'/accounts/{account_id}/tokens/verify', token)
     if not v.get('success'): v = call('GET', '/user/tokens/verify', token)
     if v.get('success') and v.get('result', {}).get('expires_on'): print(f'token expires: {v["result"]["expires_on"]}  (ask the user for a new token before then)')
