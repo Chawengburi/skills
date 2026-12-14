@@ -1,14 +1,18 @@
-# Hotel data catalog (Gold)
+# Data catalog (Gold)
 
-Open `<name>.md` (name without `ht_gold_`) for every table you query.
+Two sources in one database: the hotel (HotelTime, `ht_gold_*`, property `th07`) and the restaurant (FoodStory POS, `fs_gold_*`, property `foodstory`).
+Open the page of every table you query: hotel pages are named without `ht_gold_` (`stay.md`), restaurant pages keep the full name (`fs_gold_bill.md`).
 
 ## Conventions
 
-- **Money** is integer **satang** (1/100 baht): `total_incl_vat_satang / 100.0` = THB.
-- **Dates** are ISO text `YYYY-MM-DD`; **timestamps** are UTC ISO text. **Ids and numbers** (reservation, room, invoice) are **text** - keep leading zeros and letters.
+- **Money, hotel** (`ht_gold_*`) is integer **satang** (1/100 baht): `total_incl_vat_satang / 100.0` = THB (except `ht_gold_daily_payment`, already THB).
+- **Money, restaurant** (`fs_gold_*`) is **REAL baht**: no dividing, round the result (`round(sum(total), 2)`).
+- **Dates** are ISO text `YYYY-MM-DD`; **timestamps** are UTC ISO text (except `fs_gold_current_stock.taken_at`, local +07:00). **Ids and numbers** (reservation, room, invoice) are **text** - keep leading zeros and letters.
 - **Snapshots** (`occupancy_snapshot`, `room_status_snapshot`) hold many points in time. Always filter to one `taken_at` (usually the latest) or you will count the same room / guest many times.
 
 ## Tables
+
+Hotel (HotelTime, `ht_gold_*`) first, then restaurant (FoodStory POS, `fs_gold_*`).
 
 ### Bookings
 
@@ -60,11 +64,37 @@ Open `<name>.md` (name without `ht_gold_`) for every table you query.
 
 Data-quality side tables, not part of analysis: [`ht_gold_account_link_conflict`](./account_link_conflict.md), [`ht_gold_account_kind_conflict`](./account_kind_conflict.md), [`ht_gold_invoice_link_conflict`](./invoice_link_conflict.md), [`ht_gold_room_status_conflict`](./room_status_conflict.md), [`ht_gold_occupancy_room_conflict`](./occupancy_room_conflict.md), [`ht_gold_arrival_room_conflict`](./arrival_room_conflict.md).
 
+### Restaurant: sales
+
+- [`fs_gold_bill`](./fs_gold_bill.md) - One row per restaurant bill (customer check) paid in the FoodStory POS, from the sale-by-bill report.
+- [`fs_gold_bill_item`](./fs_gold_bill_item.md) - One row per paid product line on a restaurant bill (dish, drink or service).
+- [`fs_gold_bill_item_option`](./fs_gold_bill_item_option.md) - One row per option chosen on a bill line (e.g. Choice of eggs: Poached).
+- [`fs_gold_bill_room`](./fs_gold_bill_room.md) - One row per real hotel room written on a Room or Several rooms bill: the link from restaurant bills to hotel rooms.
+
+### Restaurant: menu and cost
+
+- [`fs_gold_product`](./fs_gold_product.md) - One row per product: anything on the menu with a recipe, or ever sold through the POS (food, drinks, spa and fitness passes).
+- [`fs_gold_product_cost`](./fs_gold_product_cost.md) - Recipe cost and menu price of each product per business day, from FoodStory's daily menu-cost picture.
+- [`fs_gold_option_cost`](./fs_gold_option_cost.md) - Cost of one unit of an option on a product per business day, from the add-on recipes.
+
+### Restaurant: stock
+
+- [`fs_gold_inventory_movement`](./fs_gold_inventory_movement.md) - One row per change to the stock of one inventory item (shelf stock: eggs, bacon, beer ...).
+- [`fs_gold_current_stock`](./fs_gold_current_stock.md) - Stock on hand of every inventory item in the newest stock export (one picture, taken around noon).
+
+### Restaurant: freshness and trust
+
+- [`fs_gold_build`](./fs_gold_build.md) - One row per FoodStory Gold build, kept across builds: when it ran, how many files and rows, and how many self-checks failed.
+- [`fs_gold_oracle_result`](./fs_gold_oracle_result.md) - Self-checks of the last build: Gold numbers per business day compared with FoodStory's own summary reports.
+
 ## Common join paths
 
 - reservation -> stays: `ht_gold_reservation r JOIN ht_gold_stay s USING (property_id, reservation_number)`
 - stay -> registered guests: `ht_gold_stay s JOIN ht_gold_reservation_guest rg ON rg.property_id = s.property_id AND rg.reservation_number = s.reservation_number AND rg.room = s.room JOIN ht_gold_guest g USING (property_id, guest_key)`
 - who arrives / is in house / departs: `ht_gold_occupancy_snapshot` (latest `taken_at` of that report) joined to `ht_gold_stay` on `(reservation_number, room_number = room)` for dates
 - coded values -> names: `ht_gold_lookup ON (property_id, kind, code)`
+- bill -> lines -> options: `fs_gold_bill b JOIN fs_gold_bill_item i USING (property_id, receipt_number) LEFT JOIN fs_gold_bill_item_option o USING (property_id, receipt_number, line_no)`
+- line -> cost that day: `fs_gold_bill_item i JOIN fs_gold_bill b USING (property_id, receipt_number) LEFT JOIN fs_gold_product_cost c ON c.property_id = i.property_id AND c.product_name = i.product_name AND c.business_day = b.business_day`
+- restaurant bill -> hotel room: `fs_gold_bill_room br JOIN ht_gold_room r ON r.room_number = br.room_no` (room number only: the two sources have different property_id)
 
-_Schema hash: `67d74952879b754a` (changes whenever the Gold schema or these descriptions change)._
+_Schema hash: `4528504d4b28aa50` (changes whenever the Gold schema or these descriptions change)._

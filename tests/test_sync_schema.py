@@ -82,11 +82,17 @@ class Check(Base):
         self.assertNotIn('ERROR', out)
 
     def test_out_of_scope_objects_are_never_reported(self):
-        self.sql('CREATE TABLE fs_gold_menu (id INTEGER); CREATE TABLE ht_gold_w_guest (id TEXT); CREATE TABLE fs_gold_w_menu (id INTEGER);'
-                 'CREATE TABLE ht_silver_guest (id TEXT); CREATE VIEW fs_gold_sales AS SELECT 1 AS x;')
+        self.sql('CREATE TABLE ht_gold_w_guest (id TEXT); CREATE TABLE fs_gold_w_menu (id INTEGER);'
+                 'CREATE TABLE ht_silver_guest (id TEXT); CREATE TABLE fs_silver_menu (id INTEGER); CREATE TABLE fs_pipeline_run (id INTEGER);')
         code, out = self.check()
         self.assertEqual(code, 0, out)
-        for name in ('fs_gold', '_gold_w_', 'silver', 'pipeline', 'sqlite_'): self.assertNotIn(name, out)
+        for name in ('_gold_w_', 'silver', 'pipeline', 'sqlite_'): self.assertNotIn(name, out)
+
+    def test_foodstory_gold_tables_are_in_scope(self):
+        self.sql('CREATE TABLE fs_gold_menu (id INTEGER);')
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn('In D1 but no catalog page:\n  fs_gold_menu\n', out)
 
     def test_check_changes_nothing(self):
         self.sql('CREATE TABLE ht_gold_guest (guest_id TEXT); DROP TABLE ht_gold_build;')
@@ -309,7 +315,7 @@ class Generated(Base):
         sql = self.gen('gold.sql')
         self.assertTrue(sql.startswith('-- Gold schema as published to D1 (tables, indexes, views). GENERATED from live D1 by scripts/sync_schema.py update'))
         for old in ('hoteltime-schema', 'gen_warehouse'): self.assertNotIn(old, sql)
-        for out_of_scope in ('fs_gold', '_gold_w_', 'silver', 'pipeline'): self.assertNotIn(out_of_scope, sql)
+        for out_of_scope in ('_gold_w_', 'silver', 'pipeline'): self.assertNotIn(out_of_scope, sql)
         self.assertIn('CREATE INDEX ht_gold_room_by_number', sql)
         # gold.sql alone rebuilds the same schema: load it into a fresh database and nothing changes
         os.remove(self.db); self.sql(sql)
