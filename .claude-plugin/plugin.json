@@ -2,7 +2,12 @@
   "name": "chawengburi",
   "displayName": "Chawengburi",
   "description": "Chawengburi skills: ask questions about hotel and restaurant data.",
-  "author": { "name": "Chawengburi" },
+  "author": {
+    "name": "Chawengburi"
+  },
+  "license": "UNLICENSED",
   "repository": "https://github.com/Chawengburi/skills",
-  "skills": ["./skills/query-warehouse"]
+  "skills": [
+    "./skills/query-warehouse"
+  ]
 }
