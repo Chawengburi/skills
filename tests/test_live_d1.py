@@ -26,7 +26,8 @@ class LiveD1(unittest.TestCase):
         raw = [x['name'] for x in d1.run_sql(token, account, ids[0], "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name LIKE '%gold%'")]
         self.assertIn('ht_gold_build', live)
         self.assertTrue(any(t != 'ht_gold_build' for t in live), 'no in-scope table besides ht_gold_build')
-        self.assertEqual([t for t in live if t.startswith('fs_gold_') or '_gold_w_' in t], [])
+        self.assertIn('fs_gold_bill', live)
+        self.assertEqual([t for t in live if '_gold_w_' in t], [])
         # every raw Gold name the scope rule accepts comes back, and nothing else
         self.assertEqual(sorted(live), sorted(n for n in raw if sync_schema.IN_SCOPE.match(n)))
 

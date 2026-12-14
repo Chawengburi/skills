@@ -1,12 +1,1202 @@
 {
- "schema_hash": "306ee6742232a23e",
+ "schema_hash": "4528504d4b28aa50",
  "conventions": {
-  "money": "integer satang (1/100 THB)",
+  "money": "ht_gold_*: integer satang (1/100 THB); fs_gold_*: REAL baht",
   "dates": "ISO text YYYY-MM-DD",
-  "timestamps": "UTC ISO text",
+  "timestamps": "UTC ISO text, except fs_gold_current_stock.taken_at (+07:00)",
   "ids": "text"
  },
  "tables": {
+  "fs_gold_bill": {
+   "kind": "table",
+   "description": "One row per restaurant bill (customer check) paid in the FoodStory POS, from the sale-by-bill report. Void bills are left out.",
+   "usage": "Money is REAL baht (not satang): round(sum(total), 2). business_day is the day the bill was paid, not opened. Each bill has exactly one payment_type. seat_kind = 'Room' only says a room number was written on the bill; the bill was charged to the room only when payment_type = 'Room charges'. Breakfast included in the room rate is billed at 0. To join hotel data use fs_gold_bill_room, not room_no.",
+   "joins": [
+    "fs_gold_bill_room ON (property_id, receipt_number) - hotel room(s) of the bill",
+    "fs_gold_bill_item ON (property_id, receipt_number) - the paid lines of the bill"
+   ],
+   "primary_key": [
+    "property_id",
+    "receipt_number"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Always 'foodstory' (the one restaurant branch). Not the hotel's th07: never join to ht_gold_* on it."
+    },
+    {
+     "name": "receipt_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "FoodStory's short receipt code (e.g. QGI0A)."
+    },
+    {
+     "name": "business_day",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Day the bill was paid (YYYY-MM-DD). Use this for \"sales per day\"."
+    },
+    {
+     "name": "payment_time",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Time the bill was paid (local, HH:MM)."
+    },
+    {
+     "name": "open_date",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Day the bill was opened."
+    },
+    {
+     "name": "open_time",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Time the bill was opened."
+    },
+    {
+     "name": "summary_price",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Sum of the items before bill discount, service charge and VAT (baht)."
+    },
+    {
+     "name": "discount_by_item",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Discounts given on single items (baht)."
+    },
+    {
+     "name": "subtotal_bill_discount",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Discount on the whole bill (baht)."
+    },
+    {
+     "name": "service_charge",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Service charge (baht)."
+    },
+    {
+     "name": "vat",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "VAT (baht)."
+    },
+    {
+     "name": "total",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "What the customer paid (baht). Use this for sales."
+    },
+    {
+     "name": "payment_type",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "How the bill was settled: Cash, VISA, Master Card, QRCode, Room charges, Hotel Complimentary, Entertain, WW ticket - Hotel guest ..."
+    },
+    {
+     "name": "seat_kind",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Where the customer sat: Table, Room (hotel room number written), Several rooms, Unknown room (room-like number that is not a real room), Walk-in (takeaway, written 'Guest'), unknown."
+    },
+    {
+     "name": "table_no",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "The POS table field as typed (A1, 601, \"601, 508\", Guest)."
+    },
+    {
+     "name": "room_no",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Real hotel room(s) for Room / Several rooms bills, comma-separated and sorted ('508,601'); else NULL."
+    },
+    {
+     "name": "source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Export file the row came from (lineage)."
+    },
+    {
+     "name": "source_row",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Row number in that file (lineage)."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "fs_gold_bill_item": {
+   "kind": "table",
+   "description": "One row per paid product line on a restaurant bill (dish, drink or service). Voided lines and lines of void bills are left out.",
+   "usage": "Money is REAL baht. net_price = unit_price x qty - item_discount, and sums to fs_gold_bill.total. Options chosen on the line are in fs_gold_bill_item_option. For profit join fs_gold_product_cost on (product_name, business_day of the bill).",
+   "joins": [
+    "fs_gold_product ON (property_id, product_name)"
+   ],
+   "primary_key": [
+    "property_id",
+    "receipt_number",
+    "line_no"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Always 'foodstory' (the one restaurant branch). Not the hotel's th07: never join to ht_gold_* on it."
+    },
+    {
+     "name": "receipt_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "The bill."
+    },
+    {
+     "name": "line_no",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Line position on the bill (counts voided lines too, so numbers can skip)."
+    },
+    {
+     "name": "product_name",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Product sold, cleaned name with options taken out. Key of fs_gold_product."
+    },
+    {
+     "name": "qty",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Units sold."
+    },
+    {
+     "name": "unit_price",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Price of one unit (baht)."
+    },
+    {
+     "name": "item_discount",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Discount on this line (baht)."
+    },
+    {
+     "name": "net_price",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "What this line earned after discount (baht)."
+    },
+    {
+     "name": "option_text_left",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Text in the name that could not be read as options; normally NULL."
+    },
+    {
+     "name": "source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Export file the row came from (lineage)."
+    },
+    {
+     "name": "source_row",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Row number in that file (lineage)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id",
+      "receipt_number"
+     ],
+     "references": "fs_gold_bill",
+     "referenced_columns": [
+      "property_id",
+      "receipt_number"
+     ]
+    }
+   ]
+  },
+  "fs_gold_bill_item_option": {
+   "kind": "table",
+   "description": "One row per option chosen on a bill line (e.g. Choice of eggs: Poached).",
+   "usage": "qty already multiplies by the line quantity (qty = qty_per_unit x line qty). Option cost: join fs_gold_option_cost on (product_name, option_group, option_name, business_day); no row there means cost 0.",
+   "joins": [
+    "fs_gold_option_cost ON (property_id, product_name of the line, option_group, option_name, business_day of the bill)"
+   ],
+   "primary_key": [
+    "property_id",
+    "receipt_number",
+    "line_no",
+    "option_name"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Always 'foodstory' (the one restaurant branch). Not the hotel's th07: never join to ht_gold_* on it."
+    },
+    {
+     "name": "receipt_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "The bill."
+    },
+    {
+     "name": "line_no",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "The bill line."
+    },
+    {
+     "name": "option_name",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Option chosen (e.g. Poached)."
+    },
+    {
+     "name": "option_group",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Option group (e.g. Choice of eggs)."
+    },
+    {
+     "name": "qty_per_unit",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "How many per unit of the line."
+    },
+    {
+     "name": "qty",
+     "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Total for the line: qty_per_unit x line qty."
+    },
+    {
+     "name": "source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Export file the row came from (lineage)."
+    },
+    {
+     "name": "source_row",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Row number in that file (lineage)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id",
+      "receipt_number",
+      "line_no"
+     ],
+     "references": "fs_gold_bill_item",
+     "referenced_columns": [
+      "property_id",
+      "receipt_number",
+      "line_no"
+     ]
+    }
+   ]
+  },
+  "fs_gold_bill_room": {
+   "kind": "table",
+   "description": "One row per real hotel room written on a Room or Several rooms bill: the link from restaurant bills to hotel rooms.",
+   "usage": "A bill shared by several rooms appears once per room and is not split: never sum fs_gold_bill money through this table without DISTINCT receipt_number. property_id is 'foodstory', so join to hotel tables on the room number only.",
+   "joins": [
+    "ht_gold_room ON (room_number = room_no) - hotel room; match the room number only, not property_id"
+   ],
+   "primary_key": [
+    "property_id",
+    "receipt_number",
+    "room_no"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Always 'foodstory' (the one restaurant branch). Not the hotel's th07: never join to ht_gold_* on it."
+    },
+    {
+     "name": "receipt_number",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "The bill."
+    },
+    {
+     "name": "room_no",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Hotel room number (matches ht_gold_room.room_number)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id",
+      "receipt_number"
+     ],
+     "references": "fs_gold_bill",
+     "referenced_columns": [
+      "property_id",
+      "receipt_number"
+     ]
+    }
+   ]
+  },
+  "fs_gold_build": {
+   "kind": "table",
+   "description": "One row per FoodStory Gold build, kept across builds: when it ran, how many files and rows, and how many self-checks failed.",
+   "usage": "Latest build: ORDER BY build_id DESC LIMIT 1. It has no \"newest data\" column: use max(business_day) from fs_gold_bill and taken_at from fs_gold_current_stock. oracle_fails = 0 means every check passed (known failures do not count as fails).",
+   "joins": [],
+   "primary_key": [
+    "build_id"
+   ],
+   "columns": [
+    {
+     "name": "build_id",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Build number, 1, 2, ... in build order."
+    },
+    {
+     "name": "built_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "When the build ran (UTC)."
+    },
+    {
+     "name": "file_count",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Export files used."
+    },
+    {
+     "name": "files_sha256",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Fingerprint of the file list (lineage)."
+    },
+    {
+     "name": "bills",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Rows in fs_gold_bill."
+    },
+    {
+     "name": "bill_items",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Rows in fs_gold_bill_item."
+    },
+    {
+     "name": "bill_item_options",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Rows in fs_gold_bill_item_option."
+    },
+    {
+     "name": "oracle_checks",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Self-checks run."
+    },
+    {
+     "name": "oracle_fails",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Self-checks failed."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "fs_gold_current_stock": {
+   "kind": "table",
+   "description": "Stock on hand of every inventory item in the newest stock export (one picture, taken around noon).",
+   "usage": "Only the latest picture is kept, not a history, and it is taken while the restaurant is still selling, so it is not end-of-day stock. taken_at is local time (+07:00), not UTC. Negative stock is kept as FoodStory shows it.",
+   "joins": [
+    "fs_gold_inventory_movement ON (property_id, item_key)"
+   ],
+   "primary_key": [
+    "property_id",
+    "item_key"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Always 'foodstory' (the one restaurant branch). Not the hotel's th07: never join to ht_gold_* on it."
+    },
+    {
+     "name": "item_code",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Inventory item code; NULL when blank."
+    },
+    {
+     "name": "item_name",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Item name."
+    },
+    {
+     "name": "item_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Item code, else name."
+    },
+    {
+     "name": "tag",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Shelf group (Beverage, Meat, Dairy ...)."
+    },
+    {
+     "name": "unit",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Stock unit."
+    },
+    {
+     "name": "stock_on_hand",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Quantity on the shelf at taken_at."
+    },
+    {
+     "name": "maximum_stock",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Maximum level set in FoodStory."
+    },
+    {
+     "name": "price_per_unit",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Unit price (baht)."
+    },
+    {
+     "name": "stock_value",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "FoodStory's stock value (baht), as exported."
+    },
+    {
+     "name": "taken_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "When the picture was taken (local time, +07:00)."
+    },
+    {
+     "name": "source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Export file the row came from (lineage)."
+    },
+    {
+     "name": "source_row",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Row number in that file (lineage)."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "fs_gold_inventory_movement": {
+   "kind": "table",
+   "description": "One row per change to the stock of one inventory item (shelf stock: eggs, bacon, beer ...).",
+   "usage": "event: 'Cut stock by menu' (taken off automatically when a dish sells), 'Restock Now' (added by hand at a purchase price), 'Check stock' (manual count correction, up or down), 'Return stock (Voided)'. qty_change is negative when stock goes down. There is no link to bills. Group items by item_key, not item_name. Inventory items are not products.",
+   "joins": [
+    "fs_gold_current_stock ON (property_id, item_key)"
+   ],
+   "primary_key": [
+    "property_id",
+    "movement_id"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Always 'foodstory' (the one restaurant branch). Not the hotel's th07: never join to ht_gold_* on it."
+    },
+    {
+     "name": "movement_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "FoodStory's movement id; also sorts movements within a minute."
+    },
+    {
+     "name": "business_day",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Day of the movement."
+    },
+    {
+     "name": "time",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Time (local, HH:MM)."
+    },
+    {
+     "name": "item_code",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Inventory item code; NULL when blank."
+    },
+    {
+     "name": "item_name",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Item name (old rows show the item's current name)."
+    },
+    {
+     "name": "item_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Item code, else name: the item id to group by."
+    },
+    {
+     "name": "unit",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Stock unit (Pack, Kilogram, Bottle ...)."
+    },
+    {
+     "name": "event",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "What happened (see usage notes)."
+    },
+    {
+     "name": "qty_before",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Stock before."
+    },
+    {
+     "name": "qty_change",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Change, negative = down."
+    },
+    {
+     "name": "qty_after",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Stock after."
+    },
+    {
+     "name": "old_price",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Unit price before (baht)."
+    },
+    {
+     "name": "adjust_price",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Unit price of this change (baht)."
+    },
+    {
+     "name": "new_price",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Unit price after (baht)."
+    },
+    {
+     "name": "value",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "qty_change x adjust_price (baht)."
+    },
+    {
+     "name": "updated_by",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "yes",
+     "description": "Staff member who made the change."
+    },
+    {
+     "name": "remarks",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Free-text remark."
+    },
+    {
+     "name": "source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Export file the row came from (lineage)."
+    },
+    {
+     "name": "source_row",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Row number in that file (lineage)."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "fs_gold_option_cost": {
+   "kind": "table",
+   "description": "Cost of one unit of an option on a product per business day, from the add-on recipes.",
+   "usage": "Same carry-forward as fs_gold_product_cost. An option with no row costs 0. Multiply by fs_gold_bill_item_option.qty.",
+   "joins": [
+    "fs_gold_bill_item_option ON (property_id, option_group, option_name) with the line product_name and the bill business_day"
+   ],
+   "primary_key": [
+    "property_id",
+    "product_name",
+    "option_group",
+    "option_name",
+    "business_day"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Always 'foodstory' (the one restaurant branch). Not the hotel's th07: never join to ht_gold_* on it."
+    },
+    {
+     "name": "product_name",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Product the option belongs to."
+    },
+    {
+     "name": "option_group",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Option group."
+    },
+    {
+     "name": "option_name",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Option."
+    },
+    {
+     "name": "business_day",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Day the cost applies to."
+    },
+    {
+     "name": "cost",
+     "type": "REAL",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Cost of one unit of the option (baht)."
+    },
+    {
+     "name": "snapshot_day",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Day of the add-on picture used."
+    },
+    {
+     "name": "source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Export file the cost came from (lineage)."
+    },
+    {
+     "name": "source_rows",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Ingredient rows added up into this cost."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "fs_gold_oracle_result": {
+   "kind": "table",
+   "description": "Self-checks of the last build: Gold numbers per business day compared with FoodStory's own summary reports.",
+   "usage": "result: pass, fail, or known (a listed, explained failure; reason says why). Reports compared: salebydate, salebysumdate, pay (per payment method), salebychannel, salebyproductdaily, summary_stock_movement, used_stock, current_stock.",
+   "joins": [],
+   "primary_key": [
+    "business_day",
+    "report",
+    "payment_method",
+    "measure"
+   ],
+   "columns": [
+    {
+     "name": "business_day",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Day checked."
+    },
+    {
+     "name": "report",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "FoodStory report compared against."
+    },
+    {
+     "name": "payment_method",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Payment method for the pay report, else ''."
+    },
+    {
+     "name": "measure",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Report column compared (current_stock: the item_key)."
+    },
+    {
+     "name": "gold_value",
+     "type": "REAL",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Value from Gold."
+    },
+    {
+     "name": "report_value",
+     "type": "REAL",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Value from the report."
+    },
+    {
+     "name": "difference",
+     "type": "REAL",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Gold - report."
+    },
+    {
+     "name": "result",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "pass, fail or known."
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Why a known failure is accepted."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "fs_gold_product": {
+   "kind": "table",
+   "description": "One row per product: anything on the menu with a recipe, or ever sold through the POS (food, drinks, spa and fitness passes).",
+   "usage": "A renamed product is a new product. has_recipe = 0 means cost unknown (not 0). in_room_rate = 1 marks hotel breakfast billed at 0 because it is paid in the room rate: leave it out of menu profit. typed_in = 1 is a name typed at the till, not on the menu (category '(typed in)').",
+   "joins": [
+    "fs_gold_product_cost ON (property_id, product_name) - cost per business day",
+    "fs_gold_bill_item ON (property_id, product_name)"
+   ],
+   "primary_key": [
+    "property_id",
+    "product_name"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Always 'foodstory' (the one restaurant branch). Not the hotel's th07: never join to ht_gold_* on it."
+    },
+    {
+     "name": "product_name",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Product name (cleaned)."
+    },
+    {
+     "name": "category",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Menu category (Thai dish, Coffee & Tea, WW Membership ...); '(typed in)' when FoodStory has none."
+    },
+    {
+     "name": "product_group",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Menu group, when set."
+    },
+    {
+     "name": "price",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Menu price today (baht); NULL when it has no recipe."
+    },
+    {
+     "name": "has_recipe",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "1 = has a recipe, so a cost in fs_gold_product_cost; 0 = cost unknown."
+    },
+    {
+     "name": "typed_in",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "1 = typed in at the till, not on the menu."
+    },
+    {
+     "name": "in_room_rate",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "1 = hotel breakfast at price 0, paid in the room rate."
+    },
+    {
+     "name": "first_sold",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "First business day sold; NULL if never sold."
+    },
+    {
+     "name": "last_sold",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Last business day sold."
+    },
+    {
+     "name": "source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Export file the row came from (lineage)."
+    },
+    {
+     "name": "source_row",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Row number in that file (lineage)."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "fs_gold_product_cost": {
+   "kind": "table",
+   "description": "Recipe cost and menu price of each product per business day, from FoodStory's daily menu-cost picture.",
+   "usage": "A day with no picture carries the latest earlier one (snapshot_day says which). Cost is one unit without options: add fs_gold_option_cost for options. Only products with a recipe have rows. Profit per line = net_price - qty x cost (+ options).",
+   "joins": [
+    "fs_gold_bill_item ON (property_id, product_name) with fs_gold_bill.business_day = business_day"
+   ],
+   "primary_key": [
+    "property_id",
+    "product_name",
+    "business_day"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Always 'foodstory' (the one restaurant branch). Not the hotel's th07: never join to ht_gold_* on it."
+    },
+    {
+     "name": "product_name",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Product."
+    },
+    {
+     "name": "business_day",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Day the cost applies to."
+    },
+    {
+     "name": "price",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Menu price that day (baht)."
+    },
+    {
+     "name": "cost",
+     "type": "REAL",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Recipe cost of one unit, options not included (baht)."
+    },
+    {
+     "name": "snapshot_day",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Day of the picture used (= business_day, or an earlier day carried forward)."
+    },
+    {
+     "name": "source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Export file the row came from (lineage)."
+    },
+    {
+     "name": "source_row",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Row number in that file (lineage)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id",
+      "product_name"
+     ],
+     "references": "fs_gold_product",
+     "referenced_columns": [
+      "property_id",
+      "product_name"
+     ]
+    }
+   ]
+  },
   "ht_gold_account": {
    "kind": "table",
    "description": "Billing accounts (hotel account, guest account, post master) with an optional link to a reservation. Currently sparse: it is filled from the open-accounts report, which has been exported only recently.",
@@ -2882,6 +4072,7 @@
   }
  },
  "pii_columns": [
+  "fs_gold_inventory_movement.updated_by",
   "ht_gold_account.customer_name",
   "ht_gold_arrival.booked_guest_name",
   "ht_gold_arrival.reservation_owner",

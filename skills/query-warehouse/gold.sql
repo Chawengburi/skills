@@ -1,5 +1,173 @@
 -- Gold schema as published to D1 (tables, indexes, views). GENERATED from live D1 by scripts/sync_schema.py update - do not edit.
--- Money columns are integer satang (1/100 THB). Dates are ISO text. Ids are text.
+-- Money: ht_gold_* integer satang (1/100 THB), fs_gold_* REAL baht. Dates are ISO text. Ids are text.
+
+CREATE TABLE fs_gold_bill (
+  property_id     TEXT NOT NULL,
+  receipt_number  TEXT NOT NULL,
+  business_day    TEXT NOT NULL,
+  payment_time    TEXT,
+  open_date       TEXT,
+  open_time       TEXT,
+  summary_price   REAL,
+  discount_by_item REAL,
+  subtotal_bill_discount REAL,
+  service_charge  REAL,
+  vat             REAL,
+  total           REAL,
+  payment_type    TEXT,
+  seat_kind       TEXT NOT NULL,   -- Table · Room · Several rooms · Unknown room · Walk-in · unknown
+  table_no        TEXT,            -- as written
+  room_no         TEXT,            -- Room: '601' · Several rooms: '508,601' (sorted). Join hotel data through fs_gold_bill_room
+  source_file_key TEXT NOT NULL,
+  source_row      INTEGER NOT NULL,
+  PRIMARY KEY (property_id, receipt_number)
+);
+
+CREATE TABLE fs_gold_bill_item (
+  property_id      TEXT NOT NULL,
+  receipt_number   TEXT NOT NULL,
+  line_no          INTEGER NOT NULL,   -- position among all the Bill's salebybilldetail lines, voided ones included
+  product_name     TEXT NOT NULL,      -- ADR 0001 cleaned, Options taken out
+  qty              INTEGER,
+  unit_price       REAL,
+  item_discount    REAL,
+  net_price        REAL,
+  option_text_left TEXT,               -- text that wasn't Options; then product_name is the whole name (build_gold warns)
+  source_file_key  TEXT NOT NULL,
+  source_row       INTEGER NOT NULL,
+  PRIMARY KEY (property_id, receipt_number, line_no),
+  FOREIGN KEY (property_id, receipt_number) REFERENCES fs_gold_bill
+);
+
+CREATE TABLE fs_gold_bill_item_option (
+  property_id     TEXT NOT NULL,
+  receipt_number  TEXT NOT NULL,
+  line_no         INTEGER NOT NULL,
+  option_name     TEXT NOT NULL,
+  option_group    TEXT,
+  qty_per_unit    INTEGER NOT NULL,
+  qty             INTEGER,
+  source_file_key TEXT NOT NULL,
+  source_row      INTEGER NOT NULL,
+  PRIMARY KEY (property_id, receipt_number, line_no, option_name),
+  FOREIGN KEY (property_id, receipt_number, line_no) REFERENCES fs_gold_bill_item
+);
+
+CREATE TABLE fs_gold_bill_room (
+  property_id     TEXT NOT NULL,
+  receipt_number  TEXT NOT NULL,
+  room_no         TEXT NOT NULL,
+  PRIMARY KEY (property_id, receipt_number, room_no),
+  FOREIGN KEY (property_id, receipt_number) REFERENCES fs_gold_bill (property_id, receipt_number)
+);
+
+CREATE TABLE fs_gold_build (
+  build_id          INTEGER PRIMARY KEY,   -- 1, 2, … in build order (built_at is per second: two builds can share it); the push diffs by it
+  built_at          TEXT NOT NULL,   -- UTC
+  file_count        INTEGER NOT NULL,   -- Silver files (fs_source_files holds each one)
+  files_sha256      TEXT NOT NULL,      -- sha256 of the JSON list [{file, report, day, rows, sha256}]: the full list is over D1's ~100 KB per statement
+  bills             INTEGER NOT NULL,
+  bill_items        INTEGER NOT NULL,
+  bill_item_options INTEGER NOT NULL,
+  oracle_checks     INTEGER NOT NULL,
+  oracle_fails      INTEGER NOT NULL
+);
+
+CREATE TABLE fs_gold_current_stock (
+  property_id     TEXT NOT NULL,
+  item_code       TEXT,               -- NULL when blank
+  item_name       TEXT,               -- as in the export
+  item_key        TEXT NOT NULL,      -- code, else name (as fs_gold_inventory_movement)
+  tag             TEXT,
+  unit            TEXT,
+  stock_on_hand   REAL,               -- negative kept as FoodStory shows it
+  maximum_stock   REAL,
+  price_per_unit  REAL,
+  stock_value     REAL,               -- FoodStory's value, not recomputed: the file rounds quantity, values the full quantity
+  taken_at        TEXT NOT NULL,
+  source_file_key TEXT NOT NULL,
+  source_row      INTEGER NOT NULL,
+  PRIMARY KEY (property_id, item_key)
+);
+
+CREATE TABLE fs_gold_inventory_movement (
+  property_id     TEXT NOT NULL,
+  movement_id     TEXT NOT NULL,
+  business_day    TEXT NOT NULL,      -- the movement's Date
+  time            TEXT,
+  item_code       TEXT,               -- NULL when blank
+  item_name       TEXT,               -- as on this row (old exports show the item's current name)
+  item_key        TEXT NOT NULL,      -- code, else name
+  unit            TEXT,
+  event           TEXT,
+  qty_before      REAL,
+  qty_change      REAL,
+  qty_after       REAL,
+  old_price       REAL,               -- unit prices
+  adjust_price    REAL,
+  new_price       REAL,
+  value           REAL,               -- qty_change × adjust_price
+  updated_by      TEXT,
+  remarks         TEXT,
+  source_file_key TEXT NOT NULL,
+  source_row      INTEGER NOT NULL,
+  PRIMARY KEY (property_id, movement_id)
+);
+
+CREATE TABLE fs_gold_option_cost (
+  property_id     TEXT NOT NULL,
+  product_name    TEXT NOT NULL,
+  option_group    TEXT NOT NULL,
+  option_name     TEXT NOT NULL,      -- joins fs_gold_bill_item_option on product + group + name
+  business_day    TEXT NOT NULL,
+  cost            REAL NOT NULL,      -- cost of one unit of the Option
+  snapshot_day    TEXT NOT NULL,
+  source_file_key TEXT NOT NULL,
+  source_rows     INTEGER NOT NULL,   -- ingredientaddon rows added up
+  PRIMARY KEY (property_id, product_name, option_group, option_name, business_day)
+);
+
+CREATE TABLE fs_gold_oracle_result (
+  business_day   TEXT NOT NULL,
+  report         TEXT NOT NULL,      -- salebydate · salebysumdate · pay · salebychannel · salebyproductdaily · summary_stock_movement · used_stock · current_stock
+  payment_method TEXT NOT NULL,      -- pay only, else ''
+  measure        TEXT NOT NULL,      -- the report's column name (current_stock: item_key)
+  gold_value     REAL NOT NULL,
+  report_value   REAL NOT NULL,
+  difference     REAL NOT NULL,      -- Gold − report
+  result         TEXT NOT NULL,      -- pass · fail · known (a fail listed in catalog/known_failures.csv, D26)
+  reason         TEXT,               -- known only: why, from the list
+  PRIMARY KEY (business_day, report, payment_method, measure)
+);
+
+CREATE TABLE fs_gold_product (
+  property_id     TEXT NOT NULL,
+  product_name    TEXT NOT NULL,
+  category        TEXT NOT NULL,      -- latest snapshot, else the latest sold line; '(typed in)' when FoodStory has none
+  product_group   TEXT,
+  price           REAL,               -- menu price, latest snapshot; NULL when not in costbyproduct
+  has_recipe      INTEGER NOT NULL,   -- in costbyproduct, so it has a cost (fs_gold_product_cost); else cost unknown
+  typed_in        INTEGER NOT NULL,   -- typed in at the till: not on the menu, no category (decision 7)
+  in_room_rate    INTEGER NOT NULL,   -- hotel breakfast at price 0: included in the room price/package, not menu profit (decision 5)
+  first_sold      TEXT,               -- business day
+  last_sold       TEXT,
+  source_file_key TEXT NOT NULL,      -- latest costbyproduct row, else the latest sold salebybilldetail line
+  source_row      INTEGER NOT NULL,
+  PRIMARY KEY (property_id, product_name)
+);
+
+CREATE TABLE fs_gold_product_cost (
+  property_id     TEXT NOT NULL,
+  product_name    TEXT NOT NULL,
+  business_day    TEXT NOT NULL,
+  price           REAL,
+  cost            REAL,               -- recipe cost of one unit, Options not included
+  snapshot_day    TEXT NOT NULL,      -- = business_day, or the earlier day it was carried from
+  source_file_key TEXT NOT NULL,
+  source_row      INTEGER NOT NULL,
+  PRIMARY KEY (property_id, product_name, business_day),
+  FOREIGN KEY (property_id, product_name) REFERENCES fs_gold_product
+);
 
 CREATE TABLE ht_gold_account (
   property_id         TEXT NOT NULL REFERENCES ht_gold_property (property_id),

@@ -1,5 +1,5 @@
 -- Gold schema as published to D1 (tables, indexes, views). GENERATED from live D1 by scripts/sync_schema.py update - do not edit.
--- Money columns are integer satang (1/100 THB). Dates are ISO text. Ids are text.
+-- Money: ht_gold_* integer satang (1/100 THB), fs_gold_* REAL baht. Dates are ISO text. Ids are text.
 
 CREATE TABLE ht_gold_build (id INTEGER PRIMARY KEY, built_at TEXT NOT NULL);
 
