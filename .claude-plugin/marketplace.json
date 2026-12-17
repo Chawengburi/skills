@@ -1,11 +1,12 @@
 {
   "name": "chawengburi-skills",
   "owner": {
-    "name": "Chawengburi"
+    "name": "Chawengburi",
+    "url": "https://www.chawengburi.com/"
   },
   "plugins": [
     {
-      "name": "chawengburi",
+      "name": "chawengburi-skills",
       "source": "./",
       "description": "Chawengburi skills: ask questions about hotel and restaurant data."
     }
