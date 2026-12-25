@@ -6,7 +6,7 @@
   },
   "plugins": [
     {
-      "name": "chawengburi-skills",
+      "name": "chawengburi",
       "source": "./",
       "description": "Chawengburi skills: ask questions about hotel and restaurant data."
     }
