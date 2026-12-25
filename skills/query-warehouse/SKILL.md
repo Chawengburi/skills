@@ -1,6 +1,6 @@
 ---
 name: query-warehouse
-description: Answers questions with Chaweng Buri's own data (read-only). Hotel - bookings, arrivals, in-house guests, nationality, revenue, payments, room status. Restaurant - bills, menu items sold, sales by payment method, room charges, dish cost and profit, stock.
+description: Answers questions with Chaweng Buri's own data (read-only). Hotel - bookings, arrivals, in-house guests, nationality, revenue, payments, room status, staff activity (who did what in HotelTime, history of a booking). Restaurant - bills, menu items sold, sales by payment method, room charges, dish cost and profit, stock.
 ---
 
 # Resort data: hotel and restaurant
@@ -63,6 +63,8 @@ Output is capped (default 200 rows): aggregate in SQL.
 | Guest nationalities | `queries/guest_nationality_mix.sql` |
 | Bookings by status / channel | `queries/reservations_by_status_and_channel.sql` |
 | How many rooms clean / dirty / out of order | `queries/rooms_status_latest.sql` |
+| What did each staff member do, per day? | `queries/staff_activity.sql` (`ht_gold_audit_trail`; the query lists the user names that are not staff) |
+| What happened to one reservation, and who did it? | `ht_gold_audit_trail` filtered on `reservation_number`, ordered by `event_at, tie_no`, keeping all users |
 | Restaurant sales per day / payment method | `queries/restaurant_daily_sales.sql` |
 | Best sellers, dish cost and profit | `queries/restaurant_product_profit.sql` |
 | Restaurant bills per hotel room, room charges | `queries/restaurant_bills_by_room.sql` |
@@ -76,6 +78,7 @@ These are not on the catalog pages, or span several tables.
 - **`ht_gold_stay` lags reality** for guests in the hotel: it keeps the dates of the last exported reservation report (`last_seen_at`), while extended or changed stays show up first in `ht_gold_in_house_guest.arrival / departure` (on 2026-11-10, 3 of 3 overlapping in-house reservations had different dates in `ht_gold_stay`). For "who is here and until when", use the in-house dates, and keep them apart from `ht_gold_stay.nights` in any one row.
 - **In-house counts:** occupied rooms = `COUNT(DISTINCT room_number)`, people = `COUNT(*)`, keeping rows with NULL `guest_key` (two guests in one room with the same printed name collapse into one row).
 - **Cancelled bookings are included** in `ht_gold_reservation` and their stays. Filter `status_code IS NOT 'Cancelled'` (keeps NULL status) when counting active bookings.
+- **Audit trail:** `ht_gold_audit_trail.event_at` is already Thai time: do not add 7 hours. Identical rows are separate events: do not deduplicate. Joining `ht_gold_stay` directly repeats events for reservations with several stays. For housekeeping events `room_number` is inferred and often NULL, so room counts per person are a minimum.
 - **`ht_gold_lookup` names** currently echo the code itself.
 
 ### Restaurant (`fs_gold_*`)
@@ -91,7 +94,7 @@ These are not on the catalog pages, or span several tables.
 
 ## Not available (say so)
 
-Restaurant: who the customer was (no names, only table or room), tips, staff hours, and anything before the first FoodStory export (check `min(business_day)` in `fs_gold_bill`). Hotel: postings, deposit usage, statistics and forecast reports, meal plan, reservation / room notes. Payments exist only as daily totals per payment type (`ht_gold_daily_payment`), not per reservation. Age group exists only per in-house guest (`ht_gold_in_house_guest.age_group`). `ht_gold_invoice` and `ht_gold_invoice_link` are empty and `ht_gold_account` is sparse until the matching reports are exported. History reaches back only as far as the exported reports: check `ht_gold_source_freshness` and the earliest dates before comparing with last year.
+Restaurant: who the customer was (no names, only table or room), tips, staff hours, and anything before the first FoodStory export (check `min(business_day)` in `fs_gold_bill`). Hotel: postings, deposit usage, statistics and forecast reports, meal plan, reservation / room notes. Payments exist only as daily totals per payment type (`ht_gold_daily_payment`), not per reservation. The audit trail says who edited a reservation, not what changed (no before / after price), and not who took a payment. Age group exists only per in-house guest (`ht_gold_in_house_guest.age_group`). `ht_gold_invoice` and `ht_gold_invoice_link` are empty and `ht_gold_account` is sparse until the matching reports are exported. History reaches back only as far as the exported reports: check `ht_gold_source_freshness` and the earliest dates before comparing with last year.
 
 ## When something looks wrong
 
