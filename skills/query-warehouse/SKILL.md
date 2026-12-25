@@ -63,7 +63,7 @@ Output is capped (default 200 rows): aggregate in SQL.
 | Guest nationalities | `queries/guest_nationality_mix.sql` |
 | Bookings by status / channel | `queries/reservations_by_status_and_channel.sql` |
 | How many rooms clean / dirty / out of order | `queries/rooms_status_latest.sql` |
-| What did each staff member do, per day? | `queries/staff_activity.sql` (`ht_gold_audit_trail`; the query lists the user names that are not staff) |
+| Staff activity report: what did each person do, anything unusual? | `queries/staff_activity.sql` with `--limit 1000` (its header says how to write the report and what Gold cannot show) |
 | What happened to one reservation, and who did it? | `ht_gold_audit_trail` filtered on `reservation_number`, ordered by `event_at, tie_no`, keeping all users |
 | Restaurant sales per day / payment method | `queries/restaurant_daily_sales.sql` |
 | Best sellers, dish cost and profit | `queries/restaurant_product_profit.sql` |
