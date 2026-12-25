@@ -249,6 +249,26 @@ CREATE TABLE ht_gold_arrival_room_conflict (
   PRIMARY KEY (property_id, arrival, reservation_number, source, room_number)
 );
 
+CREATE TABLE ht_gold_audit_trail (
+  property_id         TEXT NOT NULL REFERENCES ht_gold_property (property_id),
+  event_at            TEXT NOT NULL,      -- เวลาไทย YYYY-MM-DDTHH:MM:SS (ไม่ใช่ UTC)
+  tie_no              INTEGER NOT NULL,   -- 1, 2… ในวินาทีเดียวกัน
+  user_name           TEXT,               -- NULL = งานอัตโนมัติของ HotelTime
+  operation           TEXT NOT NULL,
+  object_type         TEXT,
+  object_id           TEXT,
+  object_url          TEXT,               -- หน้าเว็บ HotelTime ที่ลิงก์ในหน้า audit ชี้ไป
+  related_type        TEXT,
+  related_id          TEXT,
+  related_url         TEXT,               -- NULL สำหรับ Room of reservation: ลิงก์จริงใช้ ID ที่ไฟล์ CSV ไม่มี
+  reservation_number  TEXT,               -- จากฝั่งใดก็ได้ที่เป็น Reservation
+  room_number         TEXT,               -- จาก Room of reservation · เมื่อ object เป็น Room (ไฟล์ให้แค่ ID ภายใน) อนุมานจากห้องของการจองตอนนั้น ไม่แน่ใจ = NULL
+  description         TEXT,               -- pii: free text
+  data                TEXT,               -- pii: IP address, free text
+  source_file_key     TEXT NOT NULL,
+  PRIMARY KEY (property_id, event_at, tie_no)
+);
+
 CREATE TABLE ht_gold_build (
   id                  INTEGER PRIMARY KEY CHECK (id = 1),   -- แถวเดียว = รอบ build ล่าสุด
   built_at            TEXT NOT NULL,                        -- UTC เวลาที่ build (ISO)

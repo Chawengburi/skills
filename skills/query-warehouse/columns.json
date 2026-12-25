@@ -1,9 +1,9 @@
 {
- "schema_hash": "4528504d4b28aa50",
+ "schema_hash": "48bde1ced93f31d2",
  "conventions": {
   "money": "ht_gold_*: integer satang (1/100 THB); fs_gold_*: REAL baht",
   "dates": "ISO text YYYY-MM-DD",
-  "timestamps": "UTC ISO text, except fs_gold_current_stock.taken_at (+07:00)",
+  "timestamps": "UTC ISO text, except ht_gold_audit_trail.event_at and fs_gold_current_stock.taken_at (Thai time, +07:00)",
   "ids": "text"
  },
  "tables": {
@@ -1790,6 +1790,162 @@
     }
    ],
    "foreign_keys": []
+  },
+  "ht_gold_audit_trail": {
+   "kind": "table",
+   "description": "Audit events: one row per action HotelTime recorded - who did what, when, on which reservation or room. The actor can be staff, an integration or HotelTime itself.",
+   "usage": "event_at is THAI time, not UTC. Staff activity per day: queries/staff_activity.sql, which holds the list of user names that are not staff. For a reservation's timeline filter on reservation_number and keep every user (most cancellations come from the channel manager). Two identical rows are two real events; do not deduplicate. HotelTime can rewrite the room of an old check-in event after a room move, so room_number may be the later room (seen on 2 events in 64 days). Housekeeping events name the room only by an internal id (object_id), so their room_number is inferred and often NULL. Not available: values before / after an edit (who changed a price from what to what), amounts of most account items, and who took a payment. The current day is partial until the next day's build.",
+   "joins": [
+    "ht_gold_reservation ON (property_id, reservation_number) - LEFT JOIN: logins have no reservation and some events name reservations that are not in Gold",
+    "ht_gold_stay ON (property_id, reservation_number) - LEFT JOIN after grouping stays to one row per reservation, otherwise events repeat; values are current, not as of the event",
+    "ht_gold_room ON (property_id, room_number)"
+   ],
+   "primary_key": [
+    "property_id",
+    "event_at",
+    "tie_no"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Property (hotel)."
+    },
+    {
+     "name": "event_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "When it happened, THAI local time (YYYY-MM-DDTHH:MM:SS, not UTC)."
+    },
+    {
+     "name": "tie_no",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "1, 2, ... among events in the same second. Not a time order."
+    },
+    {
+     "name": "user_name",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "HotelTime user name as written. NULL = HotelTime's own automatic job (auto-cancel around 03:00)."
+    },
+    {
+     "name": "operation",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "HotelTime operation as written, e.g. 'Reservation edit', 'Room status change' (check-in / check-out), 'Room state change' (housekeeping), 'Login successful'. New values can appear."
+    },
+    {
+     "name": "object_type",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Type of the object acted on: 'Reservation' or 'Room'. NULL for logins."
+    },
+    {
+     "name": "object_id",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Id of that object: the reservation number, or HotelTime's internal room id (e.g. 600118404), which is not the room number."
+    },
+    {
+     "name": "object_url",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "HotelTime web page of the object (login needed): the reservation, or for a Room the general room settings page, which does not point at one room. NULL for logins."
+    },
+    {
+     "name": "related_type",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Type of the connected object: 'Room of reservation', 'Reservation account', 'Reservation', 'Invoice'. NULL if none."
+    },
+    {
+     "name": "related_id",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Id of the connected object."
+    },
+    {
+     "name": "related_url",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "HotelTime web page of the connected object: reservation or reservation account. NULL for 'Room of reservation' and 'Invoice' - the export does not carry the id their link needs."
+    },
+    {
+     "name": "reservation_number",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Reservation the event belongs to, taken from whichever side names one. NULL if none."
+    },
+    {
+     "name": "room_number",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Room number. Check-in / check-out and early check-out: as HotelTime wrote it. Housekeeping ('Room state change'): INFERRED from the connected reservation's room in the last occupancy snapshot before the event; NULL when there is no reservation, no room assigned yet, or several rooms. NULL for other operations (a room move has 'from => to' in description)."
+    },
+    {
+     "name": "description",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "yes",
+     "description": "Extra text, e.g. '509 => 510' for a room move, the stay dates for a check-in, or free text typed by staff."
+    },
+    {
+     "name": "data",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "yes",
+     "description": "Detail, e.g. 'Status: Late Check-out', 'Status: Clean' / 'Dirty' / 'Inspected' (Thai wording is translated to these), or the IP address of a login."
+    },
+    {
+     "name": "source_file_key",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "The audit trail file the event comes from (newest file covering that day)."
+    }
+   ],
+   "foreign_keys": [
+    {
+     "columns": [
+      "property_id"
+     ],
+     "references": "ht_gold_property",
+     "referenced_columns": [
+      "property_id"
+     ]
+    }
+   ]
   },
   "ht_gold_build": {
    "kind": "table",
@@ -4078,6 +4234,8 @@
   "ht_gold_arrival.reservation_owner",
   "ht_gold_arrival_guest.guest_key",
   "ht_gold_arrival_guest.guest_name",
+  "ht_gold_audit_trail.data",
+  "ht_gold_audit_trail.description",
   "ht_gold_guest.birth_date",
   "ht_gold_guest.document_number",
   "ht_gold_guest.email",

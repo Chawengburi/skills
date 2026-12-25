@@ -7,7 +7,7 @@ Open the page of every table you query: hotel pages are named without `ht_gold_`
 
 - **Money, hotel** (`ht_gold_*`) is integer **satang** (1/100 baht): `total_incl_vat_satang / 100.0` = THB (except `ht_gold_daily_payment`, already THB).
 - **Money, restaurant** (`fs_gold_*`) is **REAL baht**: no dividing, round the result (`round(sum(total), 2)`).
-- **Dates** are ISO text `YYYY-MM-DD`; **timestamps** are UTC ISO text (except `fs_gold_current_stock.taken_at`, local +07:00). **Ids and numbers** (reservation, room, invoice) are **text** - keep leading zeros and letters.
+- **Dates** are ISO text `YYYY-MM-DD`; **timestamps** are UTC ISO text (except `ht_gold_audit_trail.event_at` and `fs_gold_current_stock.taken_at`, both Thai time, +07:00). **Ids and numbers** (reservation, room, invoice) are **text** - keep leading zeros and letters.
 - **Snapshots** (`occupancy_snapshot`, `room_status_snapshot`) hold many points in time. Always filter to one `taken_at` (usually the latest) or you will count the same room / guest many times.
 
 ## Tables
@@ -48,6 +48,10 @@ Hotel (HotelTime, `ht_gold_*`) first, then restaurant (FoodStory POS, `fs_gold_*
 - [`ht_gold_invoice`](./invoice.md) - Tax invoices: deposit invoices (DEP...), closed-account invoices (CLHA...) and correction invoices (CORR...), one row per invoice number, linked to a reservation or post master when a report shows it.
 - [`ht_gold_invoice_link`](./invoice_link.md) - Relations between invoices as printed in the report's linked-documents column (a deposit invoice and its closing invoice; a correction and the invoice it corrects).
 - [`ht_gold_account_inference`](./account_inference.md) (view) - Heuristic reservation guess for hotel / guest accounts that have no observed link: the highest reservation number not above the account id and within 50 of it.
+
+### Staff activity
+
+- [`ht_gold_audit_trail`](./audit_trail.md) - Audit events: one row per action HotelTime recorded - who did what, when, on which reservation or room.
 
 ### Freshness and trust
 

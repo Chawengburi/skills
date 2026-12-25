@@ -1,9 +1,9 @@
 {
- "schema_hash": "817093e4b744f518",
+ "schema_hash": "2d0c0c5938565804",
  "conventions": {
   "money": "ht_gold_*: integer satang (1/100 THB); fs_gold_*: REAL baht",
   "dates": "ISO text YYYY-MM-DD",
-  "timestamps": "UTC ISO text, except fs_gold_current_stock.taken_at (+07:00)",
+  "timestamps": "UTC ISO text, except ht_gold_audit_trail.event_at and fs_gold_current_stock.taken_at (Thai time, +07:00)",
   "ids": "text"
  },
  "tables": {

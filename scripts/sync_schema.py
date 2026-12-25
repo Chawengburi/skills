@@ -33,7 +33,7 @@ FKS = ("SELECT m.name AS tbl, f.id AS id, f.\"table\" AS ref, f.\"from\" AS src,
        " WHERE m.type = 'table' AND m.name LIKE '%\\_gold\\_%' ESCAPE '\\' ORDER BY m.name, f.id, f.seq")
 DDL = "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL AND tbl_name LIKE '%\\_gold\\_%' ESCAPE '\\'"
 CONVENTIONS = {'money': 'ht_gold_*: integer satang (1/100 THB); fs_gold_*: REAL baht', 'dates': 'ISO text YYYY-MM-DD',
-               'timestamps': 'UTC ISO text, except fs_gold_current_stock.taken_at (+07:00)', 'ids': 'text'}
+               'timestamps': 'UTC ISO text, except ht_gold_audit_trail.event_at and fs_gold_current_stock.taken_at (Thai time, +07:00)', 'ids': 'text'}
 SQL_HEADER = ('-- Gold schema as published to D1 (tables, indexes, views). GENERATED from live D1 by scripts/sync_schema.py update - do not edit.\n'
               '-- Money: ht_gold_* integer satang (1/100 THB), fs_gold_* REAL baht. Dates are ISO text. Ids are text.\n')
 HEADER = '| Column | Type | Null | PII | Description |'
