@@ -203,13 +203,9 @@ run_wizard() {
 TOTAL_STAGES=7
 cd "$(dirname "$0")/.."   # gh secret set writes to this checkout's repo
 
-# defaults from the local login made by `d1_query.py login`, if there is one
-CRED="${DATA_WAREHOUSE_HOME:-$HOME/.config/data-warehouse}/credentials.json"
-LOCAL_ACCOUNT=""; LOCAL_DB=""
-if [[ -f "$CRED" ]]; then
-  LOCAL_ACCOUNT=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("account_id", ""))' "$CRED" 2>/dev/null || true)
-  LOCAL_DB=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("databases", {}).get("hoteltime", {}).get("name", ""))' "$CRED" 2>/dev/null || true)
-fi
+# defaults: the ids built into d1_query.py
+LOCAL_ACCOUNT=$(cd skills/query-warehouse/scripts && python3 -c 'import d1_query; print(d1_query.ACCOUNT_ID)' 2>/dev/null || true)
+LOCAL_DB=$(cd skills/query-warehouse/scripts && python3 -c 'import d1_query; print(d1_query.DATABASE)' 2>/dev/null || true)
 
 banner "GitHub secrets for the query-warehouse check"
 
@@ -223,7 +219,7 @@ note "You need admin rights on it to add secrets."
 pause "Press Enter to continue"
 
 stage "Cloudflare: D1 Read token"
-say "Make a token just for GitHub, so you can revoke it without breaking your own login."
+say "Make a token just for GitHub, so you can revoke it without breaking the cloud sessions."
 open_url "https://dash.cloudflare.com/profile/api-tokens"
 step "Click 'Create Token', then 'Create Custom Token' → 'Get started'."
 step "Token name: query-warehouse GitHub check"
@@ -238,7 +234,7 @@ stage "Cloudflare: account id"
 open_url "https://dash.cloudflare.com/"
 step "Open the hotel account. The Account ID is in the right sidebar of the account's overview"
 step "(or Workers & Pages → right sidebar). Copy it."
-[[ -n "$LOCAL_ACCOUNT" ]] && note "Your local login uses $LOCAL_ACCOUNT: press Enter to use it."
+[[ -n "$LOCAL_ACCOUNT" ]] && note "The skill uses $LOCAL_ACCOUNT: press Enter to use it."
 ask CLOUDFLARE_ACCOUNT_ID "Paste the account id:" || true
 CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-$LOCAL_ACCOUNT}"
 [[ -n "$CLOUDFLARE_ACCOUNT_ID" ]] || { warn "No account id given."; exit 1; }
@@ -246,7 +242,7 @@ CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-$LOCAL_ACCOUNT}"
 stage "Cloudflare: D1 database name"
 open_url "https://dash.cloudflare.com/?to=/:account/workers/d1"
 step "Storage & Databases → D1 SQL Database. Copy the name of the hotel warehouse database (the name, not the id)."
-[[ -n "$LOCAL_DB" ]] && note "Your local login uses $LOCAL_DB: press Enter to use it."
+[[ -n "$LOCAL_DB" ]] && note "The skill uses $LOCAL_DB: press Enter to use it."
 ask D1_DATABASE "Database name:" || true
 D1_DATABASE="${D1_DATABASE:-$LOCAL_DB}"
 [[ -n "$D1_DATABASE" ]] || { warn "No database name given."; exit 1; }
@@ -262,13 +258,12 @@ until [[ "$DISCORD_WEBHOOK_URL" =~ ^https://(discord|discordapp)\.com/api/webhoo
 done
 
 stage "Try the values"
-say "Logging in to D1 with the new token (in a temporary folder, your own login is untouched)..."
-TMP_HOME=$(mktemp -d); trap 'rm -rf "$TMP_HOME"' EXIT
-if DATA_WAREHOUSE_HOME="$TMP_HOME" DATA_WAREHOUSE_D1_TOKEN="$D1_READ_TOKEN" \
-   python3 skills/query-warehouse/scripts/d1_query.py login --account-id "$CLOUDFLARE_ACCOUNT_ID" --database "$D1_DATABASE" </dev/null; then
+say "Running the live D1 test with these values..."
+if DATA_WAREHOUSE_D1_TOKEN="$D1_READ_TOKEN" DATA_WAREHOUSE_ACCOUNT_ID="$CLOUDFLARE_ACCOUNT_ID" DATA_WAREHOUSE_DATABASE="$D1_DATABASE" \
+   python3 -m unittest tests.test_live_d1 </dev/null; then
   printf '  %s✓ D1 works%s\n' "$GREEN" "$RESET"
 else
-  warn "D1 login failed (see above). Fix the token, account id or database name and re-run."
+  warn "The live D1 test failed (see above). Fix the token, account id or database name and re-run."
   exit 1
 fi
 if confirm "Post a test message to the Discord channel?"; then

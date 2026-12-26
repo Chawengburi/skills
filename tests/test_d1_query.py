@@ -1,92 +1,66 @@
-"""d1_query.py: --mask-pii fails closed, and the env vars alone are enough to connect."""
-import http.server, json, os, shutil, subprocess, sys, tempfile, threading, unittest
+"""d1_query.py: how it finds the token and explains a missing one."""
+import http.server, os, subprocess, sys, threading, unittest
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'skills', 'query-warehouse', 'scripts', 'd1_query.py')
 
 
-class MaskPiiFailsClosed(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, tmp)
-        os.makedirs(os.path.join(tmp, 'skill', 'scripts'))
-        self.script = shutil.copy(SCRIPT, os.path.join(tmp, 'skill', 'scripts'))  # a skill folder with no columns.json next to it
-        self.columns = os.path.join(tmp, 'skill', 'columns.json')
-        # a token and a dead API address: if the PII check did not stop it first, the query would try to connect
-        self.env = {**os.environ, 'DATA_WAREHOUSE_HOME': tmp, 'DATA_WAREHOUSE_D1_TOKEN': 'x', 'DATA_WAREHOUSE_API_BASE': 'http://127.0.0.1:9'}
-
-    def query(self):
-        return subprocess.run([sys.executable, self.script, 'query', 'SELECT 1 AS n', '--mask-pii'], capture_output=True, text=True, env=self.env, timeout=60)
-
-    def test_missing_columns_json_refuses(self):
-        r = self.query()
-        self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertIn('refusing to print unmasked data', r.stderr)
-        self.assertEqual(r.stdout, '')
-
-    def test_broken_columns_json_refuses(self):
-        for text in ('{not json', '{"tables": {}}'):  # bad JSON, and JSON with no pii_columns
-            with self.subTest(text):
-                with open(self.columns, 'w', encoding='utf-8') as f: f.write(text)
-                r = self.query()
-                self.assertEqual(r.returncode, 2, r.stderr)
-                self.assertIn('refusing to print unmasked data', r.stderr)
-                self.assertEqual(r.stdout, '')
-
-
-class ConnectsFromEnv(unittest.TestCase):
-    """DATA_WAREHOUSE_ACCOUNT_ID + DATA_WAREHOUSE_DATABASE replace `login`; a stored login wins over them"""
-    def setUp(self):
-        self.home = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, self.home)
-        self.seen = seen = []; self.reject = False
-        test = self
-
+class CloudSession(unittest.TestCase):
+    """in a cloud session the request goes out without a token (the Network secrets proxy adds it)"""
+    def run_status(self, ok, remote):
+        seen = []
         class H(http.server.BaseHTTPRequestHandler):
-            def reply(self):
-                self.rfile.read(int(self.headers.get('Content-Length') or 0)); seen.append((self.command, self.path.split('?')[0]))
-                if test.reject: out = {'success': False, 'errors': [{'code': 10000, 'message': 'nope'}]}
-                elif self.command == 'GET': out = {'success': True, 'result': [{'name': 'other', 'uuid': 'other-id'}, {'name': 'db', 'uuid': 'db-id'}]}
-                else: out = {'success': True, 'result': [{'results': [{'n': 1}]}]}
-                body = json.dumps(out).encode()
-                self.send_response(401 if test.reject else 200); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
-            do_GET = do_POST = reply
+            def do_POST(self):
+                self.rfile.read(int(self.headers['Content-Length'])); seen.append((self.path, self.headers.get('Authorization')))
+                body = b'{"success": true, "result": [{"results": []}]}' if ok else b'{"success": false, "errors": [{"code": 10000, "message": "Authentication error"}]}'
+                self.send_response(200 if ok else 403); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
             def log_message(self, *a): pass
-        srv = http.server.HTTPServer(('127.0.0.1', 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
-        self.addCleanup(srv.server_close); self.addCleanup(srv.shutdown)
-        self.env = {**os.environ, 'DATA_WAREHOUSE_HOME': self.home, 'DATA_WAREHOUSE_D1_TOKEN': 'x', 'DATA_WAREHOUSE_API_BASE': f'http://127.0.0.1:{srv.server_port}',
-                    'DATA_WAREHOUSE_ACCOUNT_ID': 'acc', 'DATA_WAREHOUSE_DATABASE': 'db'}
+        srv = http.server.HTTPServer(('127.0.0.1', 0), H); self.addCleanup(srv.server_close)
+        threading.Thread(target=srv.serve_forever, daemon=True).start(); self.addCleanup(srv.shutdown)
+        env = {k: v for k, v in os.environ.items() if k not in ('DATA_WAREHOUSE_D1_TOKEN', 'CLAUDE_CODE_REMOTE')}
+        env.update({'DATA_WAREHOUSE_API_BASE': f'http://127.0.0.1:{srv.server_port}', **({'CLAUDE_CODE_REMOTE': 'true'} if remote else {})})
+        return subprocess.run([sys.executable, SCRIPT, 'status'], capture_output=True, text=True, env=env, timeout=60), seen
 
-    def query(self, *args):
-        return subprocess.run([sys.executable, SCRIPT, 'query', 'SELECT 1 AS n', '--format', 'csv', *args], capture_output=True, text=True, env=self.env, timeout=60)
+    def test_sends_no_token(self):
+        r, seen = self.run_status(ok=True, remote=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(len(seen), 1); self.assertIsNone(seen[0][1]); self.assertIn('/d1/database/', seen[0][0])
 
-    def test_env_vars_are_enough(self):
-        r = self.query()
-        self.assertEqual((r.returncode, r.stdout), (0, 'n\n1\n'), r.stderr)
-        self.assertEqual(self.seen, [('GET', '/accounts/acc/d1/database'), ('POST', '/accounts/acc/d1/database/db-id/query')])
-        self.assertEqual(os.listdir(self.home), [])  # nothing written to disk
+    def test_missing_secret_explains_the_fix(self):
+        r, _ = self.run_status(ok=False, remote=True)
+        self.assertEqual(r.returncode, 4); self.assertIn('Network secret', r.stdout)
 
-    def test_stored_login_wins(self):
-        with open(os.path.join(self.home, 'credentials.json'), 'w') as f:
-            json.dump({'account_id': 'stored', 'databases': {'hoteltime': {'name': 's', 'id': 's-id'}}}, f)
-        self.assertEqual(self.query().returncode, 0)
-        self.assertEqual(self.seen, [('POST', '/accounts/stored/d1/database/s-id/query')])
+    def test_computer_without_token_explains_setup(self):
+        r, seen = self.run_status(ok=True, remote=False)
+        self.assertEqual((r.returncode, seen), (3, [])); self.assertIn('NO TOKEN', r.stdout); self.assertIn('install-cloud.md', r.stdout)
 
-    def test_one_variable_missing_exits_3(self):
-        for k in ('DATA_WAREHOUSE_ACCOUNT_ID', 'DATA_WAREHOUSE_DATABASE'):
-            with self.subTest(k):
-                keep = self.env.pop(k); r = self.query(); self.env[k] = keep
-                self.assertEqual(r.returncode, 3, r.stderr)
-        self.assertEqual(self.seen, [])
+    def test_blocked_host_points_to_the_secret(self):
+        env = {**{k: v for k, v in os.environ.items() if k != 'DATA_WAREHOUSE_D1_TOKEN'},
+               'DATA_WAREHOUSE_API_BASE': 'http://127.0.0.1:9', 'CLAUDE_CODE_REMOTE': 'true'}
+        r = subprocess.run([sys.executable, SCRIPT, 'query', 'SELECT 1'], capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(r.returncode, 5); self.assertIn('Network secret', r.stderr)
 
-    def test_other_alias_does_not_use_env_database(self):
-        self.assertEqual(self.query('--alias', 'elsewhere').returncode, 3)
-        self.assertEqual(self.seen, [])
 
-    def test_unknown_database_exits_2(self):
-        self.env['DATA_WAREHOUSE_DATABASE'] = 'typo'
-        self.assertEqual(self.query().returncode, 2)
-
-    def test_rejected_token_exits_4(self):
-        self.reject = True
-        self.assertEqual(self.query().returncode, 4)
+class EnvToken(unittest.TestCase):
+    """on a computer the env var token is sent, to the built-in account and database"""
+    def test_only_token_needed(self):
+        seen = []
+        class H(http.server.BaseHTTPRequestHandler):
+            def reply(self, body):
+                self.send_response(200); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+            def do_GET(self):
+                self.reply(b'{"success": true, "result": {}}')
+            def do_POST(self):
+                self.rfile.read(int(self.headers['Content-Length'])); seen.append((self.path, self.headers.get('Authorization')))
+                self.reply(b'{"success": true, "result": [{"results": [{"built_at": "t", "silver_latest_as_of": "t", "oracle_status": "pass", "oracle_fails": 0, "oracle_checks": 1}]}]}')
+            def log_message(self, *a): pass
+        srv = http.server.HTTPServer(('127.0.0.1', 0), H); self.addCleanup(srv.server_close)
+        threading.Thread(target=srv.serve_forever, daemon=True).start(); self.addCleanup(srv.shutdown)
+        env = {**{k: v for k, v in os.environ.items() if k != 'CLAUDE_CODE_REMOTE'},
+               'DATA_WAREHOUSE_D1_TOKEN': 'tok', 'DATA_WAREHOUSE_API_BASE': f'http://127.0.0.1:{srv.server_port}'}
+        r = subprocess.run([sys.executable, SCRIPT, 'status'], capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(seen[0], ('/accounts/5ba83cd54976b98682c8e1206b8386de/d1/database/4592924b-212c-409c-bf41-812fcba95bd8/query', 'Bearer tok'))
+        self.assertIn('chaweng-db', r.stdout)
 
 
 if __name__ == '__main__': unittest.main()

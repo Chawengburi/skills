@@ -4,7 +4,7 @@
 
 What to edit by hand: the catalog pages, `skills/query-warehouse/catalog/*.md`. Do **not** edit `columns.json` or `gold.sql`. `update` generates them: table structure comes from live D1, and descriptions, joins and PII flags come from the pages. `check` fails if they were edited by hand.
 
-When D1 changes (or `check` fails), both commands use the login from `d1_query.py login`, or the three `DATA_WAREHOUSE_*` environment variables below:
+When D1 changes (or `check` fails), run these with `DATA_WAREHOUSE_D1_TOKEN` (a Cloudflare token with D1 Read) set in your own terminal:
 
 ```bash
 python3 scripts/sync_schema.py update   # pulls changes from D1: new pages / rows with TODO, fresh columns.json + gold.sql
@@ -14,7 +14,7 @@ python3 scripts/sync_schema.py check    # must print OK before you open a PR (ex
 python3 -m unittest discover tests      # tests, standard library only
 ```
 
-PII column on a page: leave it blank for "not personal data", write `**yes**` for personal data. Anything that isn't blank, including `TODO`, counts as personal data, so `d1_query.py --mask-pii` hides it.
+PII column on a page: leave it blank for "not personal data", write `**yes**` for personal data. Anything that isn't blank, including `TODO`, counts as personal data.
 
 `update` never deletes. When a table, column or foreign key is gone from D1, it lists it under "Needs a person". Delete the page, row or `[foreign key]` line yourself, then run `update` and `check`. New foreign keys are added for you as `[foreign key]` lines under **Relationships:**.
 

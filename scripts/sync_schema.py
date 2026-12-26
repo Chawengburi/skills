@@ -1,6 +1,6 @@
 """Compare the query-warehouse skill's catalog with the Gold tables in D1 (Python 3.10+, standard library only).
 
-    python3 scripts/sync_schema.py check|update [--alias hoteltime] [--sqlite FILE] [--skill-dir DIR]
+    python3 scripts/sync_schema.py check|update [--sqlite FILE] [--skill-dir DIR]
 
 check   lists Gold tables that are in D1 but have no catalog page, catalog pages whose table is gone from D1,
         and per table: columns missing from the page, documented columns gone from D1, columns whose type or null changed,
@@ -11,7 +11,7 @@ update  rewrites columns.json and gold.sql (structure from D1, descriptions / jo
         writes a TODO page and index line for each new table, appends TODO rows for new columns, refreshes changed type / null cells,
         and appends a '[foreign key]' Relationships line for each new foreign key.
         Never rewords, reorders or deletes what people wrote: removed tables, columns and foreign keys are only reported.
-Both read live D1 with the login stored by `d1_query.py login` (or the token env var), or a local SQLite file with --sqlite.
+Both read live D1 with the token in DATA_WAREHOUSE_D1_TOKEN (database ids are built into d1_query.py), or a local SQLite file with --sqlite.
 
 Exit codes: 0 docs match D1 (check) / files written (update) - 1 differences found - 2 bad usage - 3 no credentials - 4 token rejected - 5 Cloudflare / network error
 (2-5 mean the check could not run; same meanings as d1_query.py)
@@ -48,7 +48,7 @@ def d1_read(args):
     if args.sqlite:
         if not os.path.isfile(args.sqlite): raise d1.Fail(f'no such SQLite file: {args.sqlite}', 2)
         with contextlib.closing(sqlite3.connect(f'file:{args.sqlite}?mode=ro', uri=True)) as c: return [c.execute(q).fetchall() for q in (COLUMNS, FKS, DDL)]
-    conn = d1.connect(args.alias)
+    conn = d1.connect()
     names = [('tbl', 'kind', 'col', 'type', 'nn', 'pk'), ('tbl', 'id', 'ref', 'src', 'dst'), ('type', 'name', 'tbl_name', 'sql')]
     return [[tuple(r[k] for k in keys) for r in d1.run_sql(*conn, q)] for q, keys in zip((COLUMNS, FKS, DDL), names)]
 
@@ -334,7 +334,6 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0]); sub = p.add_subparsers(dest='cmd', required=True)
     for name in ('check', 'update'):
         s = sub.add_parser(name)
-        s.add_argument('--alias', default='hoteltime')
         s.add_argument('--sqlite', help='read the schema from this SQLite file instead of live D1 (for tests)')
         s.add_argument('--skill-dir', default=os.path.join(ROOT, 'skills', 'query-warehouse'))
     a = p.parse_args(argv)
