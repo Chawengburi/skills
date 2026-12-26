@@ -14,7 +14,7 @@ Everything this skill needs is in its own folder. Below, `<skill>` means that fo
 ## Rules
 
 1. **Every query is one `SELECT` (or `WITH ... SELECT`) against `ht_gold_*` / `fs_gold_*`**, sent through `<skill>/scripts/d1_query.py`.
-2. **The access token stays out of the conversation.** Only `d1_query.py login`, run by the user in their own terminal, handles it (see Step 0). If the user pastes a token into the chat anyway, tell them to revoke it in the Cloudflare dashboard, create a new one, and continue with `login`.
+2. **The access token stays out of the conversation.** Only `d1_query.py login`, run by the user in their own terminal, or the environment's settings handle it (see Step 0). If the user pastes a token into the chat anyway, tell them to revoke it in the Cloudflare dashboard, create a new one, and continue with `login`.
 3. **Personal data is in here** (names, birth dates, passport numbers, e-mail, phone, tax ids, and `guest_key` values starting `D:`; marked PII in the catalog). Select only the columns the question needs and prefer counts and aggregates. Add `--mask-pii` when the answer will be pasted elsewhere. Personal data stays on this machine: no third-party services.
 4. **State how fresh the data is** in every answer that depends on "today / now / latest": run `<skill>/queries/freshness.sql` first and quote `built_at` and `newest_source_file` of the source you used (one row each: hotel, restaurant). If `self_checks` is not `pass`, say so (`no-data` = the revenue cross-check could not be compared, not an error).
 5. **Answer only from Gold.** An empty table, or a topic under "Not available", gets "not in the data", never an estimate.
@@ -28,7 +28,8 @@ python3 <skill>/scripts/d1_query.py status
 | Result | Meaning / what to do |
 |---|---|
 | exit 0, prints "Connected ... Gold built ..." | Ready. If it prints a token expiry within a few days, warn the user. |
-| exit 3 `NO CREDENTIALS` | Ask the user to run, **in their own terminal** (in Claude Code: `! ` + the command): `python3 <skill>/scripts/d1_query.py login --alias hoteltime --database <database name> --account-id <account id>`. It reads the token with hidden input, verifies it and stores it in `~/.config/data-warehouse/credentials.json`. They need a Cloudflare API token with **Account > D1 > Read**, the database name and the account id from the data owner. Then re-run `status`. |
+| exit 3 `NO CREDENTIALS` | Ask the user to run, **in their own terminal** (in Claude Code: `! ` + the command): `python3 <skill>/scripts/d1_query.py login --alias hoteltime --database <database name> --account-id <account id>`. It reads the token with hidden input, verifies it and stores it in `~/.config/data-warehouse/credentials.json`. They need a Cloudflare API token with **Account > D1 > Read**, the database name and the account id from the data owner. Then re-run `status`. In a cloud session, no login is needed when `DATA_WAREHOUSE_D1_TOKEN`, `DATA_WAREHOUSE_ACCOUNT_ID` and `DATA_WAREHOUSE_DATABASE` are set in the environment's settings. |
+| exit 3 `alias ... is not set up` | There is a token but no database. Same `login` command, or set the account id and database variables above. |
 | exit 4 `TOKEN CHECK FAILED` / rejected | Token expired, revoked or missing D1 Read. Ask for a new token; the same `login` command overwrites. |
 | exit 5 | Network or Cloudflare problem. Retry once, then tell the user. On `CERTIFICATE_VERIFY_FAILED` (python.org Python on macOS), ask the user to run `/Applications/Python 3.x/Install Certificates.command` once or use Homebrew's Python. Keep SSL verification on. |
 | a "readable by others" warning | Run the `chmod 600` command it prints. |

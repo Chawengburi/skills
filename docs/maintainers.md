@@ -4,7 +4,7 @@
 
 What to edit by hand: the catalog pages, `skills/query-warehouse/catalog/*.md`. Do **not** edit `columns.json` or `gold.sql`. `update` generates them: table structure comes from live D1, and descriptions, joins and PII flags come from the pages. `check` fails if they were edited by hand.
 
-When D1 changes (or `check` fails), both commands use the login from `d1_query.py login`:
+When D1 changes (or `check` fails), both commands use the login from `d1_query.py login`, or the three `DATA_WAREHOUSE_*` environment variables below:
 
 ```bash
 python3 scripts/sync_schema.py update   # pulls changes from D1: new pages / rows with TODO, fresh columns.json + gold.sql
