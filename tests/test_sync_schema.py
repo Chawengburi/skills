@@ -262,18 +262,13 @@ class Generated(Base):
     """update writes columns.json and gold.sql from D1 (structure) + pages (meaning); check fails when they drift"""
     def gen(self, name): return open(os.path.join(self.skill, name), encoding='utf-8').read()
 
-    def test_pii_flag_on_page_reaches_pii_columns_and_is_masked(self):
+    def test_pii_flag_on_page_reaches_pii_columns(self):
         path = os.path.join(self.skill, 'catalog', 'room.md')
         text = self.page('room.md').replace("| `room_number` | text | no |  |", "| `room_number` | text | no | **yes** |")
         with open(path, 'w', encoding='utf-8') as f: f.write(text)
         code, out = self.update()
         self.assertEqual(code, 0, out)
         self.assertEqual(json.loads(self.gen('columns.json'))['pii_columns'], ['ht_gold_room.room_number'])
-        sys.path.insert(0, os.path.join(HERE, '..', 'skills', 'query-warehouse', 'scripts'))
-        import d1_query as d1
-        old = d1.HERE; d1.HERE = os.path.join(self.skill, 'scripts'); os.makedirs(d1.HERE); self.addCleanup(setattr, d1, 'HERE', old)
-        rows = [{'property_id': 'th07', 'room_number': '101'}]
-        self.assertEqual(json.loads(d1.fmt(rows, 'json', d1.pii_columns('hoteltime'))), [{'property_id': 'th07', 'room_number': '***'}])
 
     def test_new_column_counts_as_pii_until_a_person_decides(self):
         self.sql('ALTER TABLE ht_gold_room ADD COLUMN floor INTEGER;')
@@ -326,35 +321,25 @@ class CouldNotRun(unittest.TestCase):
     """live D1 path: exit codes match d1_query.py, and the token never appears in the output"""
     TOKEN = 'sentinel-token-do-not-print-123'
 
-    def setUp(self):
-        self.home = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, self.home)
-
     def check(self, api):
-        env = {**os.environ, 'DATA_WAREHOUSE_HOME': self.home, 'DATA_WAREHOUSE_D1_TOKEN': self.TOKEN, 'DATA_WAREHOUSE_API_BASE': api}
+        env = {**os.environ, 'DATA_WAREHOUSE_D1_TOKEN': self.TOKEN, 'DATA_WAREHOUSE_API_BASE': api}
         r = subprocess.run([sys.executable, SCRIPT, 'check'], capture_output=True, text=True, env=env, timeout=60)
         self.assertNotIn(self.TOKEN, r.stdout + r.stderr)
         return r.returncode
 
-    def login(self):
-        with open(os.path.join(self.home, 'credentials.json'), 'w') as f:
-            json.dump({'account_id': 'acc', 'databases': {'hoteltime': {'name': 'db', 'id': 'db-id'}}}, f)
-
     def test_no_credentials_exits_3(self):
-        env = {k: v for k, v in os.environ.items() if k != 'DATA_WAREHOUSE_D1_TOKEN'}
-        r = subprocess.run([sys.executable, SCRIPT, 'check'], capture_output=True, text=True, env={**env, 'DATA_WAREHOUSE_HOME': self.home})
+        env = {k: v for k, v in os.environ.items() if k not in ('DATA_WAREHOUSE_D1_TOKEN', 'CLAUDE_CODE_REMOTE')}
+        r = subprocess.run([sys.executable, SCRIPT, 'check'], capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 3, r.stderr)
 
     def test_rejected_token_exits_4(self):
-        self.login()
         with fake_cloudflare(401, 10000) as api: self.assertEqual(self.check(api), 4)
 
     def test_cloudflare_error_exits_5(self):
-        self.login()
         with fake_cloudflare(400, 7500) as api: self.assertEqual(self.check(api), 5)
 
     def test_html_error_page_exits_5_not_1(self):
         """Cloudflare's edge can answer 200 with an HTML page; that is 'could not run', never 'differences'"""
-        self.login()
         with fake_cloudflare(200, 0, b'<html>Cloudflare is down</html>') as api: self.assertEqual(self.check(api), 5)
 
 

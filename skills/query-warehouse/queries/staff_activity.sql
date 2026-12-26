@@ -1,5 +1,5 @@
 -- Staff activity report per user, last 7 days (Thai time). Set the period, one user and shift hours in "p". Run with --limit 1000.
--- "data" holds login IPs and staff free text. Keep that column name: --mask-pii hides columns by name.
+-- "data" holds login IPs and staff free text.
 -- Write one report per user_name, in this order:
 --   Headline   two sentences: what the person mainly did, and anything unusual.
 --   1 edits    one table row per edit. HotelTime logs THAT a reservation or account item was edited, not what: price / rate code before, after
