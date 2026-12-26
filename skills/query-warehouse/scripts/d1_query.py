@@ -74,7 +74,7 @@ def call(method, path, token, body=None):
         try: return json.load(urllib.request.urlopen(req, timeout=60))
         except urllib.error.HTTPError as e:
             if e.code in (429, 500, 502, 503, 504) and attempt < 3: time.sleep(2 ** attempt); continue
-            try: return json.load(e)
+            try: return {**json.load(e), '_http': e.code}
             except Exception: return {'success': False, 'errors': [{'message': f'HTTP {e.code}'}], '_http': e.code}
         except (OSError, ValueError) as e:  # network errors, dropped connections, and non-JSON pages (Cloudflare's HTML error page)
             if attempt < 3: time.sleep(2 ** attempt); continue
