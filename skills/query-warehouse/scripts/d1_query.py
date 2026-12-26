@@ -7,6 +7,7 @@
 
 What it does for the skill
   * finds the access token (env var DATA_WAREHOUSE_D1_TOKEN, else the credentials file), checks that it works, and says what to do if it does not
+  * finds the database: what `login` stored, else the env vars DATA_WAREHOUSE_ACCOUNT_ID and DATA_WAREHOUSE_DATABASE. With all three env vars set, no `login` is needed.
   * `login` asks for the token with a hidden prompt (or one line on stdin), verifies it against Cloudflare, and stores it in a file only the current user can read:
         ~/.config/data-warehouse/credentials.json   (directory mode 700, file mode 600; override the folder with DATA_WAREHOUSE_HOME)
     The token is never printed and never passed on a command line.
@@ -102,17 +103,30 @@ def errmsg(r): return '; '.join(e.get('message', '?') for e in r.get('errors', [
 def denied(r): return r.get('_http') in (401, 403) or any(e.get('code') in (9109, 10000, 6003, 6111) for e in r.get('errors', []))
 
 
-def resolve_database(cred, alias):
+def find_database(token, account_id, name):
+    """{'name', 'id'} of the D1 database with this name"""
+    r = call('GET', f'/accounts/{account_id}/d1/database?per_page=100', token)
+    if not r.get('success'): raise Fail(('token rejected: ' if denied(r) else 'cannot list databases: ') + errmsg(r), 4 if denied(r) else 5)
+    hit = [d for d in r['result'] if d['name'] == name]
+    if len(hit) != 1: raise Fail(f'database "{name}" not found in this account (found: {[d["name"] for d in r["result"]]})', 2)
+    return {'name': name, 'id': hit[0]['uuid']}
+
+
+def resolve_database(cred, alias, token):
+    """(account_id, database) for an alias: what `login` stored, else the env vars (this skill's own alias only)"""
     db = (cred.get('databases') or {}).get(alias)
-    if not cred.get('account_id') or not db: raise Fail(f'alias "{alias}" is not set up - run: python3 d1_query.py login --alias {alias} --database <name>', 3)
-    return cred['account_id'], db
+    if cred.get('account_id') and db: return cred['account_id'], db
+    account_id, name = (os.environ.get(k, '').strip() for k in ('DATA_WAREHOUSE_ACCOUNT_ID', 'DATA_WAREHOUSE_DATABASE'))
+    if alias == SKILL_ALIAS and account_id and name: return account_id, find_database(token, account_id, name)
+    hint = ', or set DATA_WAREHOUSE_ACCOUNT_ID and DATA_WAREHOUSE_DATABASE' if alias == SKILL_ALIAS else ''
+    raise Fail(f'alias "{alias}" is not set up - run: python3 d1_query.py login --alias {alias} --database <name>{hint}', 3)
 
 
 def connect(alias):
-    """(token, account_id, database id) for an alias, from the token env var / credentials file; raises Fail(3) when not set up"""
+    """(token, account_id, database id) for an alias, from the env vars / credentials file; raises Fail(3) when not set up"""
     token, _ = token_source()
     if not token: raise Fail('NO CREDENTIALS - run `python3 d1_query.py status` for instructions', 3)
-    account_id, db = resolve_database(load(), alias)
+    account_id, db = resolve_database(load(), alias, token)
     return token, account_id, db['id']
 
 
@@ -137,12 +151,9 @@ def cmd_login(a):
             raise Fail('the token cannot list accounts (normal for a D1-only token) - pass --account-id <id> (Cloudflare dashboard > the account > right sidebar), or the token is invalid: ' + errmsg(r), 4)
         if len(r['result']) != 1: raise Fail(f'token sees {len(r["result"])} accounts - pass --account-id to choose', 2)
         account_id = r['result'][0]['id']
-    r = call('GET', f'/accounts/{account_id}/d1/database?per_page=100', token)
-    if not r.get('success'): raise Fail(('token rejected: ' if denied(r) else 'cannot list databases: ') + errmsg(r), 4 if denied(r) else 5)
-    hit = [d for d in r['result'] if d['name'] == a.database]
-    if len(hit) != 1: raise Fail(f'database "{a.database}" not found in this account (found: {[d["name"] for d in r["result"]]})', 2)
-    probe = run_sql(token, account_id, hit[0]['uuid'], 'SELECT built_at, silver_latest_as_of, oracle_status FROM ht_gold_build')
-    cred = load(); cred.update({'token': token, 'account_id': account_id}); cred.setdefault('databases', {})[a.alias] = {'name': a.database, 'id': hit[0]['uuid']}
+    db = find_database(token, account_id, a.database)
+    probe = run_sql(token, account_id, db['id'], 'SELECT built_at, silver_latest_as_of, oracle_status FROM ht_gold_build')
+    cred = load(); cred.update({'token': token, 'account_id': account_id}); cred.setdefault('databases', {})[a.alias] = db
     save(cred)
     print(f'OK: token verified. Stored in {CRED} (readable only by you). Alias "{a.alias}" -> database "{a.database}".')
     print('Data freshness: ' + (f'built {probe[0]["built_at"]}, newest source {probe[0]["silver_latest_as_of"]}, checks {probe[0]["oracle_status"]}' if probe else 'ht_gold_build is empty (the pipeline has not published yet)'))
@@ -155,7 +166,7 @@ def cmd_status(a):
     if src.startswith('file'):
         mode = stat.S_IMODE(os.stat(CRED).st_mode)
         print(('permissions OK (600)' if mode & 0o077 == 0 else f'WARNING: credentials file is readable by others (mode {oct(mode)}) - run: chmod 600 {CRED}'))
-    cred = load(); account_id, db = resolve_database(cred, a.alias)
+    cred = load(); account_id, db = resolve_database(cred, a.alias, token)
     try: rows = run_sql(token, account_id, db['id'], 'SELECT built_at, silver_latest_as_of, oracle_status FROM ht_gold_build')
     except Fail as e: print('TOKEN CHECK FAILED: ' + str(e)); return e.code
     if not rows: print('Connected, but ht_gold_build is empty - the pipeline has not published data yet.'); return 0
