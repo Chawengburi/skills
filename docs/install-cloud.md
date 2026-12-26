@@ -15,9 +15,10 @@ In the left sidebar, click **Plugins**, or go to [claude.ai/plugins](https://cla
 
 ## 2. Add the marketplace and install the plugin
 
-Add the GitHub repository `Chawengburi/skills` as a marketplace, then install **chawengburi** from it.
-
-<!-- TODO: exact clicks + screenshots cloud-02 to cloud-04, from claude.ai/plugins -->
+1. Click **Add** > **Add marketplace**.
+2. In **URL**, enter `Chawengburi/skills`. Leave **Sync automatically** on, so new versions arrive by themselves.
+3. Click **Sync**.
+4. Install **chawengburi** from the new marketplace.
 
 ## 3. Create an environment
 
@@ -45,6 +46,8 @@ Click **Add secret** and fill in:
 
 ![Add secret form](images/cloud-07-add-secret.jpg)
 
+Some screens use other names: **Allowed websites** is Host, **Bearer** is the Token secret type, and **Value** is Token. Paste only the token, without the word "Bearer".
+
 Click **Add secret**, then **Add environment**.
 
 This token is the only thing to set up. Do not put it in **Environment variables**: Claude can read those.
@@ -55,7 +58,7 @@ Start a **new** session with the `chawengburi` environment selected and ask:
 
 > How fresh is the hotel data in the warehouse?
 
-<!-- TODO: screenshot cloud-08, a working answer -->
+Claude should answer with the date and time the data was last built.
 
 ## If it does not work
 
