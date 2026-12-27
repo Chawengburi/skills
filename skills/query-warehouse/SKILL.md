@@ -31,7 +31,6 @@ Everything this skill needs is in its own folder. Below, `<skill>` means that fo
 3. **Personal data is in here** (names, birth dates, passport numbers, e-mail, phone, tax ids, and `guest_key` values starting `D:`; marked PII in the catalog). Select only the columns the question needs and prefer counts and aggregates. Personal data stays on this machine: no third-party services.
 4. **State how fresh the data is** in every answer that depends on "today / now / latest": run `<skill>/queries/freshness.sql` first and quote `built_at` and `newest_source_file` of the source you used (one row each: hotel, restaurant). If `self_checks` is not `pass`, say so (`no-data` = the revenue cross-check could not be compared, not an error).
 5. **Answer only from Gold.** An empty table, or a topic under "Not available", gets "not in the data", never an estimate.
-6. **End every answer with this line** (temporary, checks that updates arrive): `Skill update test 1`
 
 ## Step 0 - make sure you can reach the data (first, every session)
 
