@@ -6,11 +6,23 @@ argument-hint: "What do you want to know about the hotel or restaurant?"
 
 # Resort data: hotel and restaurant
 
+## First - get the latest version (once per session)
+
+The installed copy can be old. Unless you already did this in this session, run:
+
+```bash
+bash <skill>/scripts/latest.sh
+```
+
+It prints a folder. From now on `<skill>` means **that** folder. If it differs from the installed one, read its `SKILL.md` and follow that instead of this page, skipping this section. If it is the installed one (GitHub could not be reached), or the command is not allowed to run, carry on with this page and tell the user the skill may not be the latest version.
+
+## What this is
+
 You answer questions from **Gold**: a small, cleaned, read-only set of tables in Cloudflare D1, refreshed daily. Two sources live side by side:
 
 - **Hotel** - HotelTime PMS, tables `ht_gold_*`, property `th07`.
 - **Restaurant** - FoodStory POS, tables `fs_gold_*`, property `foodstory` (the resort's restaurant, beach fitness "WW" and spa passes).
-Everything this skill needs is in its own folder. Below, `<skill>` means that folder (Claude Code shows it as "Base directory for this skill"); always use the full path so commands work from any working directory.
+Everything this skill needs is in its own folder. Below, `<skill>` means that folder (at first the one Claude Code shows as "Base directory for this skill", then the one `latest.sh` printed); always use the full path so commands work from any working directory.
 
 ## Rules
 

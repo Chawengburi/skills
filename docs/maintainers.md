@@ -2,6 +2,8 @@
 
 `skills/query-warehouse/` is maintained here (it used to be copied from `hoteltime-schema`, whose `tools/gen_warehouse.py` is now deprecated). Edit it here, then commit and push. Every push is a new version.
 
+Users get a push to `main` the next time they use the skill in a new session, even when claude.ai has not re-synced the plugin: the skill starts by running `scripts/latest.sh`, which downloads `main`. So whatever is on `main` runs with the users' data token. Only the skill's name, its description and `latest.sh` itself still wait for a plugin update.
+
 What to edit by hand: the catalog pages, `skills/query-warehouse/catalog/*.md`. Do **not** edit `columns.json` or `gold.sql`. `update` generates them: table structure comes from live D1, and descriptions, joins and PII flags come from the pages. `check` fails if they were edited by hand.
 
 When D1 changes (or `check` fails), run these with `DATA_WAREHOUSE_D1_TOKEN` (a Cloudflare token with D1 Read) set in your own terminal:
