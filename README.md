@@ -12,7 +12,7 @@ Use Claude Code in the browser (claude.ai/code). Follow [docs/install-cloud.md](
 
 ## Get updates automatically
 
-In the browser (claude.ai/code): when you add the marketplace, leave **Sync automatically** on. New versions then arrive by themselves. Start a new session to use them.
+In the browser (claude.ai/code): when you add the marketplace, turn **Sync automatically** on. New versions then arrive by themselves. Start a new session to use them.
 
 ## Maintainers
 
