@@ -1,6 +1,7 @@
 ---
 name: query-warehouse
 description: Answers questions with Chaweng Buri's own data (read-only). Hotel - bookings, arrivals, in-house guests, nationality, revenue, payments, room status, staff activity (who did what in HotelTime, history of a booking). Restaurant - bills, menu items sold, sales by payment method, room charges, dish cost and profit, stock.
+argument-hint: "What do you want to know about the hotel or restaurant?"
 ---
 
 # Resort data: hotel and restaurant
