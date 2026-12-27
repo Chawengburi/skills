@@ -8,12 +8,7 @@ Claude Code plugin with Chawengburi's skills.
 
 ## Install
 
-Using Claude Code in the browser (claude.ai/code)? Follow [docs/install-cloud.md](docs/install-cloud.md). On your computer:
-
-```bash
-claude plugin marketplace add Chawengburi/skills
-claude plugin install chawengburi@chawengburi-skills
-```
+Use Claude Code in the browser (claude.ai/code). Follow [docs/install-cloud.md](docs/install-cloud.md).
 
 ## Get updates automatically
 
