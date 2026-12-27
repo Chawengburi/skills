@@ -16,47 +16,52 @@ In the left sidebar, click **Plugins**, or go to [claude.ai/plugins](https://cla
 ## 2. Add the marketplace and install the plugin
 
 1. Click **Add** > **Add marketplace**.
-2. In **URL**, enter `Chawengburi/skills`. Leave **Sync automatically** on, so new versions arrive by themselves.
+2. In **URL**, enter `Chawengburi/skills`. Turn **Sync automatically** on, so new versions arrive by themselves.
 3. Click **Sync**.
 4. Install **chawengburi** from the new marketplace.
 
-## 3. Create an environment
+## 3. Open your default environment
 
 1. Go to [claude.ai/code](https://claude.ai/code).
-2. Under the message box, click **Start from scratch** > **Environments** > **New environment**.
+2. Under the message box, click **Start from scratch** > **Environments**.
+3. Hover over **Auto** and click the settings icon (the gear).
 
-![Environments menu with New environment](images/cloud-05-environments-menu.jpg)
+   <img src="images/cloud-05-auto-settings.jpg" alt="Environments menu with the settings icon next to Auto" width="400">
 
-3. In **Name**, type `chawengburi`.
-4. Click **Network secrets** to open it. This is where the token goes. (**Network access** is a different setting: leave it on **Limited**.)
+4. **Edit cloud environment** opens. Click **Network secrets** > **Add secret**. (**Network access** is a different setting: leave it on **Limited**.)
 
-![New environment form with Network secrets open](images/cloud-06-new-environment.jpg)
+   <img src="images/cloud-06-edit-cloud-environment.jpg" alt="Edit cloud environment form" width="400">
 
 ## 4. Add the token as a Network secret
 
-Click **Add secret** and fill in:
+Fill in:
 
 | Field | Value |
 |---|---|
-| Host | `api.cloudflare.com` |
-| Secret type | Token |
-| Header | `Authorization` (already filled in) |
+| Secret type | Bearer |
+| Allowed websites | `api.cloudflare.com` |
+| Path prefixes | leave empty |
+| Header name | `Authorization` (already filled in) |
 | Prefix | `Bearer` (already filled in) |
-| Token | the token from the maintainer |
+| Value | the token from the maintainer |
 
-![Add secret form](images/cloud-07-add-secret.jpg)
+<img src="images/cloud-07-add-network-secret.jpg" alt="Add secret form" width="400">
 
-Some screens use other names: **Allowed websites** is Host, **Bearer** is the Token secret type, and **Value** is Token. Paste only the token, without the word "Bearer".
+Paste only the token, without the word "Bearer".
 
-Click **Add secret**, then **Add environment**.
+Some screens use other names: **Host** is Allowed websites, **Token** is the Bearer secret type, and the **Token** box is Value.
+
+Click **Add secret**, then **Save changes**.
 
 This token is the only thing to set up. Do not put it in **Environment variables**: Claude can read those.
 
 ## 5. Check that it works
 
-Start a **new** session with the `chawengburi` environment selected and ask:
+1. Go to [claude.ai/code](https://claude.ai/code) and start a **new** session.
+2. Under the message box, click **Start from scratch** > **Environments** and check that **Auto** is selected.
+3. Ask:
 
-> How fresh is the hotel data in the warehouse?
+   > How fresh is the hotel data in the warehouse?
 
 Claude should answer with the date and time the data was last built.
 
@@ -65,4 +70,4 @@ Claude should answer with the date and time the data was last built.
 | What you see | What to do |
 |---|---|
 | Claude does not use the `query-warehouse` skill | Check that the plugin is installed (step 2), then start a new session. |
-| "The Network secret is missing, or its token is expired" | Check the host and token in step 4 and that the session uses the `chawengburi` environment. Then start a new session. |
+| "The Network secret is missing, or its token is expired" | Check the website and token in step 4 and that the session uses the **Auto** environment. Then start a new session. |
