@@ -82,7 +82,7 @@ class Check(Base):
         self.assertNotIn('ERROR', out)
 
     def test_out_of_scope_objects_are_never_reported(self):
-        self.sql('CREATE TABLE ht_gold_w_guest (id TEXT); CREATE TABLE fs_gold_w_menu (id INTEGER);'
+        self.sql('CREATE TABLE ht_gold_w_guest (id TEXT); CREATE TABLE fs_gold_w_menu (id INTEGER); CREATE TABLE sara_gold_w_request (id TEXT);'
                  'CREATE TABLE ht_silver_guest (id TEXT); CREATE TABLE fs_silver_menu (id INTEGER); CREATE TABLE fs_pipeline_run (id INTEGER);')
         code, out = self.check()
         self.assertEqual(code, 0, out)
@@ -93,6 +93,12 @@ class Check(Base):
         code, out = self.check()
         self.assertEqual(code, 1, out)
         self.assertIn('In D1 but no catalog page:\n  fs_gold_menu\n', out)
+
+    def test_sara_gold_tables_are_in_scope(self):
+        self.sql('CREATE TABLE sara_gold_request (id INTEGER);')
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn('In D1 but no catalog page:\n  sara_gold_request\n', out)
 
     def test_check_changes_nothing(self):
         self.sql('CREATE TABLE ht_gold_guest (guest_id TEXT); DROP TABLE ht_gold_build;')

@@ -22,8 +22,8 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 sys.path.insert(0, os.path.join(ROOT, 'skills', 'query-warehouse', 'scripts'))
 import d1_query as d1  # noqa: E402
 
-# The one scope rule: which D1 objects the skill documents. ht = HotelTime (hotel), fs = FoodStory (restaurant POS).
-IN_SCOPE = re.compile(r'^(ht|fs)_gold_(?!w_)')
+# The one scope rule: which D1 objects the skill documents. ht = HotelTime (hotel), fs = FoodStory (restaurant POS), sara = SARA (requests and repairs).
+IN_SCOPE = re.compile(r'^(ht|fs|sara)_gold_(?!w_)')
 # read-only; bypasses d1_query's user-facing checks on purpose. One row per column of every Gold table and view.
 # The LIKE only keeps pragma_table_info off D1's internal tables (SQLITE_AUTH); IN_SCOPE is still the scope rule.
 COLUMNS = ("SELECT m.name AS tbl, m.type AS kind, p.name AS col, p.type AS type, p.\"notnull\" AS nn, p.pk AS pk FROM sqlite_master m JOIN pragma_table_info(m.name) p"
@@ -33,11 +33,11 @@ FKS = ("SELECT m.name AS tbl, f.id AS id, f.\"table\" AS ref, f.\"from\" AS src,
        " WHERE m.type = 'table' AND m.name LIKE '%\\_gold\\_%' ESCAPE '\\' ORDER BY m.name, f.id, f.seq")
 DDL = "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL AND tbl_name LIKE '%\\_gold\\_%' ESCAPE '\\'"
 CONVENTIONS = {'money': 'ht_gold_*: integer satang (1/100 THB); fs_gold_*: REAL baht', 'dates': 'ISO text YYYY-MM-DD',
-               'timestamps': 'UTC ISO text, except ht_gold_audit_trail.event_at and fs_gold_current_stock.taken_at (Thai time, +07:00)', 'ids': 'text'}
+               'timestamps': 'UTC ISO text, except ht_gold_audit_trail.event_at and fs_gold_current_stock.taken_at (Thai time, +07:00) and every sara_gold_* time but sara_gold_build.built_at (Thai time)', 'ids': 'text'}
 SQL_HEADER = ('-- Gold schema as published to D1 (tables, indexes, views). GENERATED from live D1 by scripts/sync_schema.py update - do not edit.\n'
               '-- Money: ht_gold_* integer satang (1/100 THB), fs_gold_* REAL baht. Dates are ISO text. Ids are text.\n')
 HEADER = '| Column | Type | Null | PII | Description |'
-PREFIX = 'ht_gold_'  # page file name = table name without this; fs_gold_* pages keep the full name (build.md would clash)
+PREFIX = 'ht_gold_'  # page file name = table name without this; fs_gold_* / sara_gold_* pages keep the full name (build.md would clash)
 NEW_GROUP = '### New tables (sort me)'
 TODO = re.compile(r'\bTODO\b')
 SECTIONS = {'**One row per:**': 'one_row_per', '**Usage notes:**': 'usage_notes', '**Relationships:**': 'relationships'}

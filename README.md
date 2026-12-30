@@ -4,7 +4,7 @@ Claude Code plugin with Chawengburi's skills.
 
 | Skill              | What it does                                                    |
 | ------------------ | --------------------------------------------------------------- |
-| `/query-warehouse` | Answer questions about hotel and restaurant from the warehouse. |
+| `/query-warehouse` | Answer questions about the hotel, restaurant, and staff requests / repairs (SARA) from the warehouse. |
 
 ## Install
 

@@ -4,7 +4,7 @@
     python3 d1_query.py query   "SELECT ..." [--limit 200] [--format table|json|csv]
 
 What it does for the skill
-  * one database holds both sources (ht_gold_* hotel, fs_gold_* restaurant), so one query can join them; its ids are built in below
+  * one database holds all sources (ht_gold_* hotel, fs_gold_* restaurant, sara_gold_* requests and repairs), so one query can join them; its ids are built in below
   * the token is never stored or printed by this script. It comes from:
       - a Claude Code cloud session: the environment's Network secret for api.cloudflare.com adds it to each request on the way out (the normal way)
       - else the env var DATA_WAREHOUSE_D1_TOKEN (CI, maintainers on their own computer)
@@ -22,7 +22,7 @@ CLOUD = os.environ.get('CLAUDE_CODE_REMOTE') == 'true'    # Claude Code cloud se
 CLOUD_HELP = ('In the cloud environment settings (environment selector > gear icon), add a Network secret: host api.cloudflare.com, header Authorization, prefix Bearer, '
               'token = a Cloudflare API token with D1 Read. Then start a new session. Already added it to another environment? Start a new session with that environment selected - the secret only works in its own environment.')
 FORBIDDEN = re.compile(r'\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|truncate)\b|\breplace\s+into\b', re.I)
-INTERNAL = re.compile(r'\b(sqlite_\w+|hoteltime_(?!stay_id\b)\w+|(?:ht|fs)_pipeline_\w+|(?:ht|fs)_gold_w_\w+)\b', re.I)   # hoteltime_stay_id is a real column of ht_gold_stay
+INTERNAL = re.compile(r'\b(sqlite_\w+|hoteltime_(?!stay_id\b)\w+|(?:ht|fs|sara)_pipeline_\w+|(?:ht|fs|sara)_gold_w_\w+)\b', re.I)   # hoteltime_stay_id is a real column of ht_gold_stay
 
 
 class Fail(Exception):
@@ -56,7 +56,7 @@ def check_sql(sql):
     m = FORBIDDEN.search(s)
     if m: raise Fail(f'read-only: "{m.group(0)}" is not allowed', 2)
     m = INTERNAL.search(s)
-    if m: raise Fail(f'"{m.group(0)}" is not part of the published schema - query ht_gold_* / fs_gold_* tables only', 2)
+    if m: raise Fail(f'"{m.group(0)}" is not part of the published schema - query ht_gold_* / fs_gold_* / sara_gold_* tables only', 2)
     return strip(sql, False).strip().rstrip(';').strip()
 
 
@@ -118,6 +118,10 @@ def cmd_status(a):
     try: f = run_sql(token, account_id, db_id, 'SELECT built_at, oracle_fails, oracle_checks FROM fs_gold_build ORDER BY build_id DESC LIMIT 1')
     except Fail as e: f = None; print(f'Restaurant (FoodStory): cannot read fs_gold_build ({e}) - hotel data still works')
     if f is not None: print(f'Restaurant (FoodStory) Gold built {f[0]["built_at"]} - self-checks: ' + ('pass' if f[0]['oracle_fails'] == 0 else f'{f[0]["oracle_fails"]} of {f[0]["oracle_checks"]} failed') if f else 'Restaurant (FoodStory): fs_gold_build is empty - not published yet')
+    try: s = run_sql(token, account_id, db_id, "SELECT (SELECT built_at FROM sara_gold_build ORDER BY build_id DESC LIMIT 1) AS built_at, (SELECT max(last_seen_at) FROM sara_gold_request) AS newest, "
+                                               "(SELECT group_concat(DISTINCT result) FROM sara_gold_oracle_result) AS checks")
+    except Fail as e: s = None; print(f'Requests (SARA): cannot read sara_gold_* ({e}) - the other data still works')
+    if s is not None: print(f'Requests (SARA) Gold built {s[0]["built_at"]} - newest source file {s[0].get("newest")} - self-checks: {s[0].get("checks")}' if s and s[0].get('built_at') else 'Requests (SARA): sara_gold_build is empty - not published yet')
     v = call('GET', f'/accounts/{account_id}/tokens/verify', token)
     if not v.get('success'): v = call('GET', '/user/tokens/verify', token)
     if v.get('success') and v.get('result', {}).get('expires_on'): print(f'token expires: {v["result"]["expires_on"]}  (ask the user for a new token before then)')

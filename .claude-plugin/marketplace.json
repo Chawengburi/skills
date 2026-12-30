@@ -8,7 +8,7 @@
     {
       "name": "chawengburi",
       "source": "./",
-      "description": "Chawengburi skills: ask questions about hotel and restaurant data."
+      "description": "Chawengburi skills: ask questions about hotel, restaurant and request / repair data."
     }
   ]
 }

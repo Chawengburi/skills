@@ -27,6 +27,7 @@ class LiveD1(unittest.TestCase):
         self.assertIn('ht_gold_build', live)
         self.assertTrue(any(t != 'ht_gold_build' for t in live), 'no in-scope table besides ht_gold_build')
         self.assertIn('fs_gold_bill', live)
+        self.assertIn('sara_gold_request', live)
         self.assertEqual([t for t in live if '_gold_w_' in t], [])
         # every raw Gold name the scope rule accepts comes back, and nothing else
         self.assertEqual(sorted(live), sorted(n for n in raw if sync_schema.IN_SCOPE.match(n)))

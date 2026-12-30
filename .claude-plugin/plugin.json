@@ -1,7 +1,7 @@
 {
   "name": "chawengburi",
   "displayName": "Chawengburi",
-  "description": "Chawengburi skills: ask questions about hotel and restaurant data.",
+  "description": "Chawengburi skills: ask questions about hotel, restaurant and request / repair data.",
   "author": {
     "name": "Chawengburi"
   },

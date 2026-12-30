@@ -61,6 +61,7 @@ class EnvToken(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(seen[0], ('/accounts/5ba83cd54976b98682c8e1206b8386de/d1/database/4592924b-212c-409c-bf41-812fcba95bd8/query', 'Bearer tok'))
         self.assertIn('chaweng-db', r.stdout)
+        self.assertIn('Requests (SARA) Gold built t', r.stdout)
 
 
 if __name__ == '__main__': unittest.main()
