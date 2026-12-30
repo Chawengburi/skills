@@ -583,6 +583,50 @@ CREATE TABLE ht_gold_stay (
   FOREIGN KEY (property_id, reservation_number) REFERENCES ht_gold_reservation (property_id, reservation_number)
 );
 
+CREATE TABLE sara_gold_build (
+  build_id     INTEGER PRIMARY KEY,   -- 1, 2, … in build order
+  built_at     TEXT NOT NULL,         -- UTC
+  file_count   INTEGER NOT NULL,      -- Silver files (sara_source_files holds each one)
+  files_sha256 TEXT NOT NULL,         -- sha256 of the JSON list [{file, taken_at, rows, sha256}]
+  requests     INTEGER NOT NULL
+);
+
+CREATE TABLE sara_gold_oracle_result (
+  report                TEXT PRIMARY KEY,
+  result                TEXT NOT NULL,      -- pass, fail, no-data (not checked)
+  checked_rows          INTEGER NOT NULL,
+  different_rows        INTEGER NOT NULL,
+  different_row_numbers TEXT,               -- the first ten, as rows of the summary table
+  table_file            TEXT,               -- the summary table compared
+  run_folder            TEXT,               -- the latest take that has a table to compare
+  taken_at              TEXT                -- takenAt of its List of Requests
+);
+
+CREATE TABLE sara_gold_request (
+  property_id     TEXT NOT NULL,
+  request_id      TEXT NOT NULL,
+  request_family  TEXT,
+  department      TEXT,
+  created_on      TEXT,   -- 2026-11-05 08:44 (Thai time), so it sorts by date; the text SARA wrote when unreadable
+  location        TEXT,   -- pii: free text
+  title           TEXT,   -- pii: free text
+  description     TEXT,   -- pii: free text
+  closed_on       TEXT,   -- one space while open
+  resolution_time TEXT,   -- as SARA shows it, '-' while open
+  due_time        TEXT,
+  requestor       TEXT,   -- pii: staff name
+  owner_name      TEXT,   -- pii: staff name
+  status          TEXT,
+  comment         TEXT,   -- pii: free text (Closing/Onhold Comment)
+  created_at      TEXT,   -- same as created_on, but NULL when empty or unreadable
+  closed_at       TEXT,   -- closed_on, same form
+  due_at          TEXT,   -- due_time, same form
+  first_seen_at   TEXT NOT NULL,   -- takenAt of the first and the last file that holds the Request
+  last_seen_at    TEXT NOT NULL,
+  source_file     TEXT NOT NULL,   -- the file the values are from
+  PRIMARY KEY (property_id, request_id)
+);
+
 CREATE INDEX ht_gold_arrival_reservation ON ht_gold_arrival (property_id, reservation_number);
 
 CREATE VIEW ht_gold_account_inference AS

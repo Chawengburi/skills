@@ -1,9 +1,9 @@
 {
- "schema_hash": "48bde1ced93f31d2",
+ "schema_hash": "536b8cfe870ceae6",
  "conventions": {
   "money": "ht_gold_*: integer satang (1/100 THB); fs_gold_*: REAL baht",
   "dates": "ISO text YYYY-MM-DD",
-  "timestamps": "UTC ISO text, except ht_gold_audit_trail.event_at and fs_gold_current_stock.taken_at (Thai time, +07:00)",
+  "timestamps": "UTC ISO text, except ht_gold_audit_trail.event_at and fs_gold_current_stock.taken_at (Thai time, +07:00) and every sara_gold_* time but sara_gold_build.built_at (Thai time)",
   "ids": "text"
  },
  "tables": {
@@ -4225,6 +4225,315 @@
      ]
     }
    ]
+  },
+  "sara_gold_build": {
+   "kind": "table",
+   "description": "One row per SARA Gold build, kept across builds: when it ran, how many files and how many requests.",
+   "usage": "Latest build: ORDER BY build_id DESC LIMIT 1. For the newest source data use max(last_seen_at) from sara_gold_request; for the self-checks see sara_gold_oracle_result. A build whose cross-check fails is not published, so an old built_at can mean a failed check.",
+   "joins": [],
+   "primary_key": [
+    "build_id"
+   ],
+   "columns": [
+    {
+     "name": "build_id",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Build number, 1, 2, ... in build order."
+    },
+    {
+     "name": "built_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "When the build ran (UTC)."
+    },
+    {
+     "name": "file_count",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "SARA export files used."
+    },
+    {
+     "name": "files_sha256",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Fingerprint of the file list (lineage)."
+    },
+    {
+     "name": "requests",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Rows in sara_gold_request."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "sara_gold_oracle_result": {
+   "kind": "table",
+   "description": "Self-checks of the last build: request counts from SARA's request list compared with SARA's own summary tables.",
+   "usage": "Five checks: request-families, requestors, owners, locations, request-titles. They compare counts only, in the latest run that has both files. no-data = there was nothing to compare, not an error.",
+   "joins": [],
+   "primary_key": [
+    "report"
+   ],
+   "columns": [
+    {
+     "name": "report",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Summary table compared (request-families, requestors, owners, locations, request-titles)."
+    },
+    {
+     "name": "result",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "pass, fail or no-data (not checked)."
+    },
+    {
+     "name": "checked_rows",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Summary rows compared."
+    },
+    {
+     "name": "different_rows",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "Summary rows whose count differs."
+    },
+    {
+     "name": "different_row_numbers",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "The first ten differing rows, as row numbers of the summary table."
+    },
+    {
+     "name": "table_file",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Summary file compared."
+    },
+    {
+     "name": "run_folder",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Export run the files are from; NULL when no-data."
+    },
+    {
+     "name": "taken_at",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "When the request list compared was exported (Thai time, +07:00); NULL when no-data."
+    }
+   ],
+   "foreign_keys": []
+  },
+  "sara_gold_request": {
+   "kind": "table",
+   "description": "One row per request (repair job, service request or routine job) logged by hotel staff in SARA, with the values of the last file that held it.",
+   "usage": "Status is as of last_seen_at, not live, and there is no status history. Each file covers a limited period, so an older request can drop out of the files: that does not mean it was deleted or closed. Open = trim(coalesce(closed_on, '')) = '' (an open request holds one space, not NULL). For dates use created_at, closed_at and due_at, already Thai time: do not add 7 hours. location is free text, not a room number.",
+   "joins": [],
+   "primary_key": [
+    "property_id",
+    "request_id"
+   ],
+   "columns": [
+    {
+     "name": "property_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Hotel the request belongs to (always 'th07')."
+    },
+    {
+     "name": "request_id",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": true,
+     "pii": null,
+     "description": "Request number in SARA."
+    },
+    {
+     "name": "request_family",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Kind of request, as SARA groups it."
+    },
+    {
+     "name": "department",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Department of the request, as SARA shows it."
+    },
+    {
+     "name": "created_on",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Created time as text; same as created_at, or the text SARA wrote when it could not be read."
+    },
+    {
+     "name": "location",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "yes",
+     "description": "Where, as typed by staff: one room, several rooms or an area. Free text, may hold names."
+    },
+    {
+     "name": "title",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "yes",
+     "description": "Short title of the request. Free text, may hold names."
+    },
+    {
+     "name": "description",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "yes",
+     "description": "Details typed by staff. Free text, may hold names."
+    },
+    {
+     "name": "closed_on",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Closed time as SARA wrote it; one space while open. Use closed_at for dates."
+    },
+    {
+     "name": "resolution_time",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Time taken to close, as text in SARA's own form (e.g. 1d 5h26m); '-' while open. Not the same as closed_at - created_at."
+    },
+    {
+     "name": "due_time",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Due time as SARA wrote it; one space when there is none. Use due_at for dates."
+    },
+    {
+     "name": "requestor",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "yes",
+     "description": "Staff member who made the request."
+    },
+    {
+     "name": "owner_name",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "yes",
+     "description": "Staff member who owns the request."
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Status in the last file that held the request (e.g. Assigned, Escalated, Closed). List the real values before filtering."
+    },
+    {
+     "name": "comment",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": "yes",
+     "description": "Closing / on-hold comment typed by staff. Free text, may hold names."
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Created time, YYYY-MM-DD HH:MM (Thai time); NULL when empty or unreadable."
+    },
+    {
+     "name": "closed_at",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Closed time, YYYY-MM-DD HH:MM (Thai time); NULL while open or when unreadable."
+    },
+    {
+     "name": "due_at",
+     "type": "TEXT",
+     "nullable": true,
+     "primary_key": false,
+     "pii": null,
+     "description": "Due time, YYYY-MM-DD HH:MM (Thai time); NULL when there is none or it is unreadable."
+    },
+    {
+     "name": "first_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "When the first file that held the request was exported (Thai time, +07:00)."
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "When the last file that held the request was exported (Thai time, +07:00): the age of every value in the row."
+    },
+    {
+     "name": "source_file",
+     "type": "TEXT",
+     "nullable": false,
+     "primary_key": false,
+     "pii": null,
+     "description": "File the values are from (lineage)."
+    }
+   ],
+   "foreign_keys": []
   }
  },
  "pii_columns": [
@@ -4253,6 +4562,12 @@
   "ht_gold_occupancy_snapshot.reservation_owner",
   "ht_gold_reservation.owner_name",
   "ht_gold_reservation_guest.guest_key",
-  "ht_gold_stay.booked_guest_names"
+  "ht_gold_stay.booked_guest_names",
+  "sara_gold_request.comment",
+  "sara_gold_request.description",
+  "sara_gold_request.location",
+  "sara_gold_request.owner_name",
+  "sara_gold_request.requestor",
+  "sara_gold_request.title"
  ]
 }

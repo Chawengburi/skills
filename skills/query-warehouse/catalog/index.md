@@ -1,18 +1,18 @@
 # Data catalog (Gold)
 
-Two sources in one database: the hotel (HotelTime, `ht_gold_*`, property `th07`) and the restaurant (FoodStory POS, `fs_gold_*`, property `foodstory`).
-Open the page of every table you query: hotel pages are named without `ht_gold_` (`stay.md`), restaurant pages keep the full name (`fs_gold_bill.md`).
+Three sources in one database: the hotel (HotelTime, `ht_gold_*`, property `th07`), the restaurant (FoodStory POS, `fs_gold_*`, property `foodstory`) and staff requests / repairs (SARA, `sara_gold_*`, property `th07`).
+Open the page of every table you query: hotel pages are named without `ht_gold_` (`stay.md`), restaurant and SARA pages keep the full name (`fs_gold_bill.md`, `sara_gold_request.md`).
 
 ## Conventions
 
 - **Money, hotel** (`ht_gold_*`) is integer **satang** (1/100 baht): `total_incl_vat_satang / 100.0` = THB (except `ht_gold_daily_payment`, already THB).
 - **Money, restaurant** (`fs_gold_*`) is **REAL baht**: no dividing, round the result (`round(sum(total), 2)`).
-- **Dates** are ISO text `YYYY-MM-DD`; **timestamps** are UTC ISO text (except `ht_gold_audit_trail.event_at` and `fs_gold_current_stock.taken_at`, both Thai time, +07:00). **Ids and numbers** (reservation, room, invoice) are **text** - keep leading zeros and letters.
+- **Dates** are ISO text `YYYY-MM-DD`; **timestamps** are UTC ISO text (except `ht_gold_audit_trail.event_at`, `fs_gold_current_stock.taken_at` and every `sara_gold_*` time but `sara_gold_build.built_at`: Thai time). **Ids and numbers** (reservation, room, invoice) are **text** - keep leading zeros and letters.
 - **Snapshots** (`occupancy_snapshot`, `room_status_snapshot`) hold many points in time. Always filter to one `taken_at` (usually the latest) or you will count the same room / guest many times.
 
 ## Tables
 
-Hotel (HotelTime, `ht_gold_*`) first, then restaurant (FoodStory POS, `fs_gold_*`).
+Hotel (HotelTime, `ht_gold_*`) first, then restaurant (FoodStory POS, `fs_gold_*`), then requests (SARA, `sara_gold_*`).
 
 ### Bookings
 
@@ -90,6 +90,15 @@ Data-quality side tables, not part of analysis: [`ht_gold_account_link_conflict`
 
 - [`fs_gold_build`](./fs_gold_build.md) - One row per FoodStory Gold build, kept across builds: when it ran, how many files and rows, and how many self-checks failed.
 - [`fs_gold_oracle_result`](./fs_gold_oracle_result.md) - Self-checks of the last build: Gold numbers per business day compared with FoodStory's own summary reports.
+
+### Requests and repairs (SARA)
+
+- [`sara_gold_request`](./sara_gold_request.md) - One row per request (repair job, service request or routine job) logged by hotel staff in SARA, with the values of the last file that held it.
+
+### Requests: freshness and trust
+
+- [`sara_gold_build`](./sara_gold_build.md) - One row per SARA Gold build, kept across builds: when it ran, how many files and how many requests.
+- [`sara_gold_oracle_result`](./sara_gold_oracle_result.md) - Self-checks of the last build: request counts from SARA's request list compared with SARA's own summary tables.
 
 ## Common join paths
 
